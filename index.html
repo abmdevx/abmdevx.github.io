@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hadith Daily</title>
+  <meta name="description" content="One hadith, one dua and one Arabic word every day, with flashcards to review them.">
+  <meta name="theme-color" content="#06120e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500&family=Noto+Nastaliq+Urdu&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true"><div class="pattern"></div><div class="glow"></div></div>
+
+  <header>
+    <p class="bismillah" lang="ar" dir="rtl">بسم الله الرحمن الرحيم</p>
+    <p class="date" id="hijri"></p>
+    <nav aria-label="Main">
+      <a href="#/today">Today</a>
+      <a href="#/hadith">Hadith</a>
+      <a href="#/duas">Duas</a>
+      <a href="#/words">Words</a>
+      <a href="#/review">Review</a>
+      <button type="button" id="urdu-toggle" data-action="urdu" aria-pressed="false" lang="ur">اردو</button>
+    </nav>
+  </header>
+
+  <main id="view" aria-live="polite"></main>
+  <p id="toast" role="status"></p>
+
+  <footer>
+    Data from <a href="https://ummahapi.com" target="_blank" rel="noopener">UmmahAPI</a>.
+    For reflection and learning; verify rulings with qualified scholars.
+  </footer>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

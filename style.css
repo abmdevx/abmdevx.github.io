@@ -1,0 +1,212 @@
+/* ---- Colours ---- */
+:root {
+  --night: #06120e;
+  --teal: #0a2b2a;
+  --gold: #d8b46a;
+  --gold-dim: #a98a4a;
+  --ink: #f0e8d4;
+  --muted: #a9b3a6;
+}
+
+* { box-sizing: border-box; margin: 0; }
+html { color-scheme: dark; }
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-x: hidden;
+  background: var(--night);
+  color: var(--ink);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+[hidden] { display: none !important; }
+
+/* ---- Background: star pattern and a soft glow ---- */
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, #07150f, var(--teal) 55%, var(--night));
+}
+
+.pattern {
+  position: absolute;
+  inset: 0;
+  opacity: 0.08;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%23d8b46a'%3E%3Cpath d='M40 4l9 17 19-5-5 19 17 9-17 9 5 19-19-5-9 17-9-17-19 5 5-19-17-9 17-9-5-19 19 5z'/%3E%3Ccircle cx='40' cy='40' r='9'/%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000, transparent 75%);
+  mask-image: radial-gradient(ellipse at 50% 30%, #000, transparent 75%);
+}
+
+.glow {
+  position: absolute;
+  top: -18vh;
+  left: 50%;
+  width: 90vmin;
+  height: 90vmin;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(216, 180, 106, 0.2), rgba(14, 58, 45, 0.3) 40%, transparent 70%);
+  animation: breathe 9s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% { opacity: 0.65; transform: translateX(-50%) scale(1.06); }
+}
+
+/* ---- Layout ---- */
+header, main, footer { width: min(780px, 100% - 2rem); }
+
+header { padding-top: 2rem; text-align: center; }
+main { flex: 1; padding: 1.5rem 0; text-align: center; }
+footer { padding: 1.5rem 0 2rem; text-align: center; font-size: 0.78rem; line-height: 1.6; color: var(--muted); }
+footer a { color: var(--gold); }
+
+.bismillah { font-family: Amiri, serif; font-size: 1.7rem; color: var(--gold); }
+.date { min-height: 1.2rem; margin-top: 0.4rem; font-size: 0.85rem; color: var(--muted); }
+
+h2 {
+  margin: 2.2rem 0 0.8rem;
+  font-family: "Cormorant Garamond", serif;
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.muted { margin: 1.5rem 0; color: var(--muted); }
+
+/* ---- Navigation and buttons ---- */
+nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin-top: 1.2rem; }
+
+nav a, button {
+  padding: 0.5rem 1rem;
+  border: 1px solid rgba(216, 180, 106, 0.4);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.88rem;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+nav a:hover, button:hover { background: var(--gold); color: var(--night); }
+
+nav a.selected, button.selected, button[aria-pressed="true"] {
+  background: rgba(216, 180, 106, 0.18);
+  border-color: var(--gold);
+}
+
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin: 1rem 0 0.4rem; }
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-bottom: 0.5rem; }
+
+/* ---- Search form ---- */
+form { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
+
+input, select {
+  padding: 0.55rem 1rem;
+  border: 1px solid rgba(216, 180, 106, 0.4);
+  border-radius: 999px;
+  background: rgba(6, 18, 14, 0.7);
+  color: var(--ink);
+  font: inherit;
+}
+
+input { flex: 1 1 220px; }
+
+/* ---- Cards and text ---- */
+.card {
+  margin-top: 1rem;
+  padding: clamp(1.4rem, 4vw, 2.4rem);
+  border: 1px solid rgba(216, 180, 106, 0.35);
+  border-radius: 6px;
+  background: linear-gradient(160deg, rgba(14, 58, 45, 0.55), rgba(6, 18, 14, 0.75));
+  backdrop-filter: blur(6px);
+  box-shadow:
+    0 0 0 5px rgba(6, 18, 14, 0.6),
+    0 0 0 6px rgba(216, 180, 106, 0.16),
+    0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.card h3 { margin-bottom: 0.8rem; font-family: "Cormorant Garamond", serif; font-size: 1.3rem; color: var(--gold); }
+
+.arabic { margin-bottom: 1rem; font-family: Amiri, serif; font-size: clamp(1.5rem, 4vw, 2.1rem); line-height: 2.1; }
+.arabic.large { margin: 0; font-size: 2.4rem; }
+
+.english {
+  font-family: "Cormorant Garamond", serif;
+  font-size: clamp(1.2rem, 3vw, 1.55rem);
+  font-weight: 500;
+  line-height: 1.6;
+  color: #f6efdc;
+}
+
+.english.urdu { font-family: "Noto Nastaliq Urdu", serif; font-size: 1.25rem; line-height: 2.4; }
+
+.arabic + .english, .translit + .english {
+  padding-top: 1rem;
+  border-top: 1px solid rgba(216, 180, 106, 0.22);
+}
+
+.translit { margin-bottom: 0.8rem; font-style: italic; color: var(--muted); }
+.reference { margin-top: 1rem; font-size: 0.92rem; color: var(--gold); }
+
+.grade {
+  margin-left: 0.6rem;
+  padding: 0.1rem 0.6rem;
+  border: 1px solid var(--gold-dim);
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+
+/* ---- Words page ---- */
+.word {
+  margin: 0.1rem;
+  padding: 0.1rem 0.5rem;
+  border-color: transparent;
+  border-radius: 6px;
+  font-family: Amiri, serif;
+  font-size: inherit;
+  line-height: 1.9;
+}
+
+.word:hover, .word.selected { border-color: var(--gold); }
+
+.panel {
+  margin-top: 1rem;
+  padding: 1.2rem;
+  border: 1px dashed rgba(216, 180, 106, 0.4);
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+/* ---- Toast message ---- */
+#toast {
+  position: fixed;
+  bottom: 1.2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--night);
+  font-size: 0.85rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+#toast.visible { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
