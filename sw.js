@@ -1,8 +1,9 @@
 // Network first, falling back to the cache so the site still opens offline.
-const CACHE_NAME = 'hadith-daily-v2';
+const CACHE_NAME = 'hadith-daily-v4';
 const APP_FILES = [
   './', 'index.html', 'style.css', 'icon.svg', 'manifest.webmanifest',
   'js/main.js', 'js/utils.js', 'js/api.js', 'js/views.js', 'js/features.js',
+  'js/waqt.js',
 ];
 
 self.addEventListener('install', (event) => {

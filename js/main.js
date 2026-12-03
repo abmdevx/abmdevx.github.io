@@ -4,12 +4,14 @@ import {
   addFlashcard, copyItem, downloadHadithImage, gradeFlashcard, toggleFavorite,
 } from './features.js';
 import { $, showToast, state, storage } from './utils.js';
+import { showWaqtPage, waqtActions } from './waqt.js';
 import {
   showAnotherHadith, showCategory, showDuasPage, showFavorites, showHadithPage,
   showRandomHadith, showReviewPage, showTodayPage, showWordPanel, showWordsPage,
 } from './views.js';
 
 const pages = {
+  waqt: showWaqtPage,
   today: showTodayPage,
   hadith: showHadithPage,
   duas: showDuasPage,
@@ -28,6 +30,7 @@ function showCurrentPage() {
 
 // What each button (<button data-action="...">) does when clicked.
 const actions = {
+  ...waqtActions,
   favorite: ({ item }) => toggleFavorite(item),
   copy: ({ item }) => copyItem(item),
   image: ({ item }) => downloadHadithImage(item),
