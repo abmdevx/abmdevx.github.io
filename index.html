@@ -23,13 +23,35 @@
     <div id="hurt"></div>
     <section id="menu" class="screen">
       <h1>Dungeon<br />Strike</h1>
-      <p>Pick a map, then survive the waves.</p>
-      <div id="maps"></div>
-      <button id="play">Play</button>
-      <small
-        >WASD move, mouse aim, click shoot, right-click zoom, R reload, Space jump, Shift
-        sprint, V change view, P or Esc pause. Keyboard and mouse needed.</small
-      >
+      <div data-panel="home" class="panel">
+        <button class="main" data-go="setup">Start game</button>
+        <button data-go="multi">Play with friends</button>
+        <button data-go="how">How to play</button>
+      </div>
+      <div data-panel="setup" class="panel">
+        <p>Difficulty</p>
+        <div id="diffs" class="row"></div>
+        <p>Map</p>
+        <div id="maps" class="row"></div>
+        <button id="play" class="main">Play</button>
+        <button data-go="home">Back</button>
+      </div>
+      <div data-panel="multi" class="panel">
+        <p>Create a room and send your friends the code.</p>
+        <select id="room-map" aria-label="Room map"></select>
+        <button id="create" class="main">Create room</button>
+        <input id="code" maxlength="5" placeholder="Room code" aria-label="Room code" />
+        <button id="join">Join room</button>
+        <p id="status" role="status"></p>
+        <button data-go="home">Back</button>
+      </div>
+      <div data-panel="how" class="panel">
+        <p>WASD to move, mouse to aim, click to shoot, right-click to zoom.</p>
+        <p>R reloads, Space jumps, Shift sprints, V changes view, P or Esc pauses.</p>
+        <p>Alone: survive the enemy waves. Headshots kill in one hit.</p>
+        <p>With friends: everyone fights everyone. You respawn when you fall.</p>
+        <button data-go="home">Back</button>
+      </div>
     </section>
     <div id="hud" hidden>
       <div id="cross"></div>
@@ -46,8 +68,12 @@
       <button id="quit">Quit to home</button>
     </section>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+    <script src="js/scenery.js"></script>
     <script src="js/world.js"></script>
     <script src="js/actors.js"></script>
+    <script src="js/enemies.js"></script>
+    <script src="js/net.js"></script>
     <script src="js/game.js"></script>
   </body>
 </html>

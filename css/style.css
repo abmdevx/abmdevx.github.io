@@ -166,3 +166,32 @@ button.on {
   font-size: 34px;
   color: #ffb02e;
 }
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 560px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+button.main {
+  background: #ffb02e;
+  border-color: #ffb02e;
+  color: #14100a;
+  font-size: 24px;
+  min-width: 220px;
+}
+select,
+input {
+  background: #07090d;
+  color: #f3eee2;
+  border: 2px solid #f3eee266;
+  padding: 10px;
+  font: inherit;
+  width: 220px;
+}
