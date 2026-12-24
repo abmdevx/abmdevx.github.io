@@ -1,0 +1,168 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: #07090d;
+  color: #f3eee2;
+  font:
+    500 16px Barlow,
+    sans-serif;
+  user-select: none;
+}
+canvas {
+  position: fixed;
+  inset: 0;
+  display: block;
+}
+h1,
+h2,
+button,
+#ammo,
+#msg {
+  font-family: 'Black Ops One', Impact, sans-serif;
+  font-weight: 400;
+}
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 7vw;
+  overflow: auto;
+}
+#menu {
+  background: linear-gradient(90deg, #07090df2, #07090d99 40%, transparent 75%);
+}
+#pause {
+  background: #07090dcc;
+  align-items: center;
+  padding: 20px;
+}
+h1 {
+  font-size: clamp(48px, 9vw, 112px);
+  line-height: 0.95;
+}
+h2 {
+  font-size: 48px;
+}
+small {
+  max-width: 44ch;
+  color: #b9b4a8;
+  line-height: 1.5;
+}
+#maps {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+button {
+  background: none;
+  color: inherit;
+  border: 2px solid #f3eee266;
+  padding: 10px 22px;
+  font-size: 18px;
+  cursor: pointer;
+}
+button:hover,
+button:focus-visible,
+button.on {
+  border-color: #ffb02e;
+  color: #ffb02e;
+}
+#play,
+#resume {
+  background: #ffb02e;
+  border-color: #ffb02e;
+  color: #14100a;
+  font-size: 26px;
+  min-width: 220px;
+}
+#fade,
+#hurt {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+  transition: opacity 0.45s;
+}
+#fade {
+  background: #07090d;
+}
+#hurt {
+  box-shadow: inset 0 0 140px 50px #d3202a;
+}
+#hud {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  text-shadow: 0 2px 4px #000;
+}
+#cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(#fff, #fff) center/2px 100% no-repeat,
+    linear-gradient(#fff, #fff) center/100% 2px no-repeat;
+}
+#cross.hit {
+  filter: drop-shadow(0 0 3px red);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+#top {
+  position: absolute;
+  top: 16px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 20px;
+}
+#hp {
+  position: absolute;
+  bottom: 28px;
+  left: 24px;
+  width: 240px;
+  height: 18px;
+  border: 2px solid #f3eee2;
+}
+#hp i {
+  display: block;
+  height: 100%;
+  background: #d3202a;
+}
+#hp b {
+  position: absolute;
+  bottom: 22px;
+}
+#ammo {
+  position: absolute;
+  bottom: 20px;
+  right: 28px;
+  font-size: 42px;
+}
+#msg {
+  position: absolute;
+  top: 24%;
+  width: 100%;
+  text-align: center;
+  font-size: 34px;
+  color: #ffb02e;
+}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dungeon Strike</title>
+    <meta
+      name="claude:search"
+      content="A 3D browser shooter with first-person and full-body views. Fight waves of enemies in a dungeon, lobby or arena using keyboard and mouse."
+    />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Barlow:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="fade"></div>
+    <div id="hurt"></div>
+    <section id="menu" class="screen">
+      <h1>Dungeon<br />Strike</h1>
+      <p>Pick a map, then survive the waves.</p>
+      <div id="maps"></div>
+      <button id="play">Play</button>
+      <small
+        >WASD move, mouse aim, click shoot, right-click zoom, R reload, Space jump, Shift
+        sprint, V change view, P or Esc pause. Keyboard and mouse needed.</small
+      >
+    </section>
+    <div id="hud" hidden>
+      <div id="cross"></div>
+      <div id="top"><span id="wave"></span><span id="score"></span></div>
+      <div id="hp"><i></i><b></b></div>
+      <div id="ammo"></div>
+      <div id="msg"></div>
+    </div>
+    <section id="pause" class="screen" hidden>
+      <h2 id="ptitle">Paused</h2>
+      <p id="pinfo"></p>
+      <button id="resume">Resume</button>
+      <button id="restart">Restart</button>
+      <button id="quit">Quit to home</button>
+    </section>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="js/world.js"></script>
+    <script src="js/actors.js"></script>
+    <script src="js/game.js"></script>
+  </body>
+</html>
