@@ -133,18 +133,21 @@ function drawFigure(o, pos, yaw, dt){
   Models.walk(f, Math.hypot(pos.x-(o.lx ?? pos.x), pos.z-(o.lz ?? pos.z)), dt);
   o.lx = pos.x; o.lz = pos.z;
 }
+let camDist = 0;
 function render(dt, now){
   const m = G.me, me = G.players.get(G.myId), a = acc/STEP;
   const x = m.px+(m.x-m.px)*a, y = m.py+(m.y-m.py)*a, z = m.pz+(m.z-m.pz)*a;
   const alive = me && me.alive;
-  const bob = m.ground ? Math.sin(m.bob*2)*.035*(1-m.ads) : 0;
-  camera.rotation.set(m.pitch, m.yaw, m.shake*Math.sin(now/18)*.06);
-  const eye = new V3(x, y+(alive ? EYE+bob : .5), z);
+  camera.rotation.set(m.pitch, m.yaw, 0);        // the view never bounces or tilts
+  const eye = new V3(x, y+(alive ? EYE : .5), z);
   if (view === 'third'){
     const dir = lookDir(m.yaw,m.pitch), right = new V3(Math.cos(m.yaw),0,-Math.sin(m.yaw));
     const offset = right.multiplyScalar(.7*(1-m.ads*.3)).addScaledVector(dir, -3.4+m.ads*1.4); offset.y += .35;
     const len = offset.length(); offset.normalize();
-    camera.position.copy(eye).addScaledVector(offset, Math.max(0, World.raycast(eye, offset, len+.3)-.3));
+    // move in at once when a wall is in the way, but glide back out so the view does not jump
+    const room = Math.max(0, World.raycast(eye, offset, len+.3)-.3);
+    camDist = room < camDist ? room : camDist + (room-camDist)*Math.min(1, dt*6);
+    camera.position.copy(eye).addScaledVector(offset, camDist);
   } else camera.position.copy(eye);
   const fov = m.ads > .05 ? 75 + (GUNS[m.gun].fov-75)*(view === 'first' ? m.ads : m.ads*.4) : 75;
   if (Math.abs(camera.fov-fov) > .05){ camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -179,8 +182,8 @@ function drawViewModel(m, now){
   const rl = m.reload > 0 ? Math.sin(Math.PI*(1 - m.reload/g.reload)) : 0;
   const sw = Math.max(0, m.switching)/.3;
   vmHolder.position.set(
-    rest[0]*hip + Math.sin(m.bob)*.012*hip,
-    rest[1]*hip + sight*aim - Math.abs(Math.cos(m.bob))*.012*hip + Math.sin(now/600)*.003 - rl*.12 - sw*.35,
+    rest[0]*hip + Math.sin(m.bob)*.005*hip,
+    rest[1]*hip + sight*aim - Math.abs(Math.cos(m.bob))*.004*hip + Math.sin(now/600)*.003 - rl*.12 - sw*.35,
     rest[2]*hip - .42*aim + m.kick*.07);
   vmHolder.rotation.set(m.kick*.14*(1-aim*.6) - rl*.35 - sw*.8, .03*hip, rl*.55);
   vm.mag.position.y = vm.magY - (rl > .5 ? (rl-.5)*.5 : 0);

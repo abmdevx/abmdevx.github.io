@@ -11,7 +11,7 @@ function newGame(mode, myId){
   return {mode, myId, players:new Map(), enemies:new Map(), pickups:new Map(), rockets:[], orbs:[],
     wave:0, toSpawn:0, spawnT:0, breakT:3, over:false, winner:'', nextId:1, sendT:0, flowT:0,
     me:{x:0,y:0,z:0, vx:0,vy:0,vz:0, px:0,py:0,pz:0, yaw:0, pitch:0, ground:true, gun:0,
-        ammo:GUNS.map(g=>g.mag), reload:0, cool:0, click:0, ads:0, kick:0, flash:0, switching:0, hurt:0, bob:0, shake:0}};
+        ammo:GUNS.map(g=>g.mag), reload:0, cool:0, click:0, ads:0, kick:0, climb:0, lastPitch:0, flash:0, switching:0, hurt:0, bob:0, shake:0}};
 }
 function addPlayer(id, prof){
   const fig = Models.fromProfile(cleanProfile(prof)); World.scene.add(fig.root);
@@ -230,7 +230,10 @@ function fire(camPos){
   }
   const shot = {t:'shot', by:G.myId, g:m.gun, o:muzzle.toArray().map(v=>+v.toFixed(2)), e:ends};
   showShot(shot); Net.toHost(shot);
-  m.pitch = clamp(m.pitch + g.kick*(1-m.ads*.4), -1.45, 1.45); m.yaw += rnd(-g.kick,g.kick)*.3;
+  // the rifle (gun 1) kicks half as hard, and remembers how far it climbed so it can settle back
+  const rifle = m.gun === 1, kick = g.kick*(rifle ? .5 : 1), before = m.pitch;
+  m.pitch = clamp(m.pitch + kick*(1-m.ads*.4), -1.45, 1.45); m.yaw += rnd(-kick,kick)*.3;
+  if (rifle){ m.climb += m.pitch - before; m.lastPitch = m.pitch; }
   if (m.ammo[m.gun] === 0) reload();
 }
 function reload(){
@@ -249,7 +252,14 @@ function updateMe(dt, input, camPos){
   m.cool -= dt; m.switching -= dt; m.click -= dt; m.hurt -= dt; m.flash -= dt;
   m.kick = Math.max(0, m.kick - dt*7); m.shake = Math.max(0, m.shake - dt);
   if (m.reload > 0 && (m.reload -= dt) <= 0) m.ammo[m.gun] = GUNS[m.gun].mag;
-  if (!p || !p.alive || G.over) return;
+  if (!p || !p.alive || G.over){ m.climb = 0; return; }
+  // if you already pulled the mouse down yourself, there is less left to give back
+  if (m.pitch < m.lastPitch) m.climb = Math.max(0, m.climb - (m.lastPitch - m.pitch));
+  if (m.climb > 0 && m.cool < -.05){       // stopped shooting: settle back down
+    const back = Math.min(m.climb, m.climb*dt*10 + dt*.05);
+    m.pitch -= back; m.climb -= back;
+  }
+  m.lastPitch = m.pitch;
   const k = input.keys, on = input.active;
   const f = on ? (k.KeyW||k.ArrowUp?1:0) - (k.KeyS||k.ArrowDown?1:0) : 0;
   const s = on ? (k.KeyD||k.ArrowRight?1:0) - (k.KeyA||k.ArrowLeft?1:0) : 0;
