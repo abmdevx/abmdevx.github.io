@@ -1,79 +1,97 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <title>Dungeon Strike</title>
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <meta
-      name="claude:search"
-      content="A 3D browser shooter with first-person and full-body views. Fight waves of enemies in a dungeon, lobby or arena using keyboard and mouse."
-    />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Barlow:wght@500;700&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="css/style.css" />
-  </head>
-  <body>
-    <div id="fade"></div>
-    <div id="hurt"></div>
-    <section id="menu" class="screen">
-      <h1>Dungeon<br />Strike</h1>
-      <div data-panel="home" class="panel">
-        <button class="main" data-go="setup">Start game</button>
-        <button data-go="multi">Play with friends</button>
-        <button data-go="how">How to play</button>
-      </div>
-      <div data-panel="setup" class="panel">
-        <p>Difficulty</p>
-        <div id="diffs" class="row"></div>
-        <p>Map</p>
-        <div id="maps" class="row"></div>
-        <button id="play" class="main">Play</button>
-        <button data-go="home">Back</button>
-      </div>
-      <div data-panel="multi" class="panel">
-        <p>Create a room and send your friends the code.</p>
-        <select id="room-map" aria-label="Room map"></select>
-        <button id="create" class="main">Create room</button>
-        <input id="code" maxlength="5" placeholder="Room code" aria-label="Room code" />
-        <button id="join">Join room</button>
-        <p id="status" role="status"></p>
-        <button data-go="home">Back</button>
-      </div>
-      <div data-panel="how" class="panel">
-        <p>WASD to move, mouse to aim, click to shoot, right-click to zoom.</p>
-        <p>R reloads, Space jumps, Shift sprints, V changes view, P or Esc pauses.</p>
-        <p>Alone: survive the enemy waves. Headshots kill in one hit.</p>
-        <p>With friends: everyone fights everyone. You respawn when you fall.</p>
-        <button data-go="home">Back</button>
-      </div>
-    </section>
-    <div id="hud" hidden>
-      <div id="cross"></div>
-      <div id="top"><span id="wave"></span><span id="score"></span></div>
-      <div id="hp"><i></i><b></b></div>
-      <div id="ammo"></div>
-      <div id="msg"></div>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dungeon Strike</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="vignette"></div>
+  <div id="scope"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i></div>
+  <div id="hitmark">✕</div>
+  <div id="top"><div id="title"></div><div id="room"></div></div>
+  <div id="board"></div>
+  <div id="feed"></div>
+  <div id="banner"></div>
+  <div id="center"></div>
+  <div id="health"><span id="hpText">100</span><div class="bar"><div id="hpBar"></div></div></div>
+  <div id="ammo"><div id="gunName"></div><div id="ammoText"></div><div id="slots"></div></div>
+  <canvas id="minimap" width="170" height="170"></canvas>
+  <div id="fps"></div>
+</div>
+
+<div id="menu">
+  <div id="shade"></div>
+  <div id="fade"></div>
+  <div id="side">
+    <h1>DUNGEON <span>STRIKE</span></h1>
+    <div data-view="home">
+      <button class="big red" data-go="setup">START GAME</button>
+      <button class="big" data-go="multi">PLAY WITH FRIENDS</button>
+      <button class="big" data-go="how">HOW TO PLAY</button>
+      <h3>Your character</h3>
+      <label>Name</label><input type="text" id="name" maxlength="12">
+      <label>Skin</label><div class="row" id="skin"></div>
+      <label>Shirt</label><div class="row" id="shirt"></div>
+      <label>Pants</label><div class="row" id="pants"></div>
+      <label>Headwear</label><div class="row" id="hat"></div>
     </div>
-    <section id="pause" class="screen" hidden>
-      <h2 id="ptitle">Paused</h2>
-      <p id="pinfo"></p>
-      <button id="resume">Resume</button>
-      <button id="restart">Restart</button>
-      <button id="quit">Quit to home</button>
-    </section>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
-    <script src="js/scenery.js"></script>
-    <script src="js/world.js"></script>
-    <script src="js/actors.js"></script>
-    <script src="js/enemies.js"></script>
-    <script src="js/net.js"></script>
-    <script src="js/game.js"></script>
-  </body>
+    <div data-view="setup multi" class="hidden">
+      <label>Map</label><div class="row grid" id="maps"></div>
+      <label>Mode</label><div class="row" id="modes"></div>
+      <label>Difficulty (co-op)</label><div class="row" id="level"></div>
+      <label>Graphics</label><div class="row" id="quality"></div>
+    </div>
+    <div data-view="setup" class="hidden">
+      <button class="big red" id="solo">PLAY SOLO</button>
+    </div>
+    <div data-view="multi" class="hidden">
+      <button class="big red" id="host">CREATE ONLINE ROOM</button>
+      <label>Friend's room code</label>
+      <input type="text" id="code" maxlength="5" placeholder="ABCDE">
+      <button class="big" id="join">JOIN ROOM</button>
+    </div>
+    <div data-view="how" class="hidden keys">
+      <p><b>WASD</b> move, <b>Shift</b> run, <b>Space</b> jump</p>
+      <p><b>Mouse</b> look, <b>Left click</b> shoot, <b>Right click</b> aim</p>
+      <p><b>R</b> reload, <b>1-5</b> or wheel to change guns</p>
+      <p><b>V</b> change view, <b>M</b> sound, <b>Esc</b> pause</p>
+      <p>Co-op: survive the enemy waves together or alone.</p>
+      <p>Deathmatch: first to 10 kills wins.</p>
+    </div>
+    <div id="msg"></div>
+    <button class="big hidden" id="back" data-go="home">BACK</button>
+  </div>
+  <div id="stage"><div id="mapName" class="hidden"></div><canvas id="preview"></canvas></div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel small">
+    <h2 id="pTitle">Paused</h2>
+    <p id="pText"></p>
+    <label>Mouse sensitivity</label><input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1">
+    <button class="big red" id="resume">RESUME</button>
+    <button class="big hidden" id="again">PLAY AGAIN</button>
+    <button class="big" id="quit">LEAVE GAME</button>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/peerjs.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/world.js"></script>
+<script src="js/models.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/game.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
 </html>

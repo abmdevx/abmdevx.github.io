@@ -1,197 +1,86 @@
-* {
-  box-sizing: border-box;
-  margin: 0;
-}
-[hidden] {
-  display: none !important;
-}
-html,
-body {
-  height: 100%;
-  overflow: hidden;
-  background: #07090d;
-  color: #f3eee2;
-  font:
-    500 16px Barlow,
-    sans-serif;
-  user-select: none;
-}
-canvas {
-  position: fixed;
-  inset: 0;
-  display: block;
-}
-h1,
-h2,
-button,
-#ammo,
-#msg {
-  font-family: 'Black Ops One', Impact, sans-serif;
-  font-weight: 400;
-}
-.screen {
-  position: fixed;
-  inset: 0;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 7vw;
-  overflow: auto;
-}
-#menu {
-  background: linear-gradient(90deg, #07090df2, #07090d99 40%, transparent 75%);
-}
-#pause {
-  background: #07090dcc;
-  align-items: center;
-  padding: 20px;
-}
-h1 {
-  font-size: clamp(48px, 9vw, 112px);
-  line-height: 0.95;
-}
-h2 {
-  font-size: 48px;
-}
-small {
-  max-width: 44ch;
-  color: #b9b4a8;
-  line-height: 1.5;
-}
-#maps {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-button {
-  background: none;
-  color: inherit;
-  border: 2px solid #f3eee266;
-  padding: 10px 22px;
-  font-size: 18px;
-  cursor: pointer;
-}
-button:hover,
-button:focus-visible,
-button.on {
-  border-color: #ffb02e;
-  color: #ffb02e;
-}
-#play,
-#resume {
-  background: #ffb02e;
-  border-color: #ffb02e;
-  color: #14100a;
-  font-size: 26px;
-  min-width: 220px;
-}
-#fade,
-#hurt {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  z-index: 2;
-  transition: opacity 0.45s;
-}
-#fade {
-  background: #07090d;
-}
-#hurt {
-  box-shadow: inset 0 0 140px 50px #d3202a;
-}
-#hud {
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  text-shadow: 0 2px 4px #000;
-}
-#cross {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 18px;
-  height: 18px;
-  transform: translate(-50%, -50%);
-  background:
-    linear-gradient(#fff, #fff) center/2px 100% no-repeat,
-    linear-gradient(#fff, #fff) center/100% 2px no-repeat;
-}
-#cross.hit {
-  filter: drop-shadow(0 0 3px red);
-  transform: translate(-50%, -50%) rotate(45deg);
-}
-#top {
-  position: absolute;
-  top: 16px;
-  left: 24px;
-  right: 24px;
-  display: flex;
-  justify-content: space-between;
-  font-weight: 700;
-  font-size: 20px;
-}
-#hp {
-  position: absolute;
-  bottom: 28px;
-  left: 24px;
-  width: 240px;
-  height: 18px;
-  border: 2px solid #f3eee2;
-}
-#hp i {
-  display: block;
-  height: 100%;
-  background: #d3202a;
-}
-#hp b {
-  position: absolute;
-  bottom: 22px;
-}
-#ammo {
-  position: absolute;
-  bottom: 20px;
-  right: 28px;
-  font-size: 42px;
-}
-#msg {
-  position: absolute;
-  top: 24%;
-  width: 100%;
-  text-align: center;
-  font-size: 34px;
-  color: #ffb02e;
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#07080c;color:#f2f4ff;font-family:system-ui,"Segoe UI",Arial,sans-serif;user-select:none}
+.hidden{display:none!important}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+.screen{position:fixed;inset:0;display:flex;overflow:auto;padding:16px;background:radial-gradient(circle at 50% 20%,#2a1f3dee,#07080cf2)}
+.panel{margin:auto;width:min(820px,100%);background:#12141dee;border:1px solid #33384f;border-radius:14px;padding:22px}
+.panel.small{width:340px;text-align:center}
+h1{text-align:center;font-size:38px;letter-spacing:6px}
+h1 span{color:#ff5a3c}
+.cols{display:flex;gap:24px;flex-wrap:wrap}
+.col{flex:1;min-width:270px}
+label{display:block;margin:10px 0 5px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#8d94b5}
+.row{display:flex;gap:7px;flex-wrap:wrap}
+input[type=text]{width:100%;padding:9px;border-radius:7px;border:1px solid #3b415c;background:#0a0c13;color:#fff;font-size:15px}
+input[type=range]{width:100%;margin-bottom:8px}
+#code{text-align:center;text-transform:uppercase;letter-spacing:5px}
+button{border:1px solid #3b415c;background:#1d2130;color:#fff;border-radius:7px;padding:8px 12px;font-weight:700;cursor:pointer}
+button:hover{filter:brightness(1.25)}
+button:disabled{opacity:.5;cursor:default}
+button.on{border-color:#ff5a3c;background:#4a2119}
+button.big{width:100%;margin-top:10px;padding:12px;letter-spacing:2px}
+button.red{background:#d63d22;border-color:#ff6a4d}
+.sw{width:28px;height:28px;border-radius:50%;border:3px solid #0000;cursor:pointer}
+.sw.on{border-color:#fff}
+#msg{min-height:20px;margin-top:8px;text-align:center;color:#ffc857;font-size:14px}
+.keys{font-size:13px;color:#8d94b5;text-align:center;line-height:1.8}
+.keys b{color:#fff}
+/* in-game screen */
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 3px #000}
+#hud>div,#hud>canvas{position:absolute}
+#top{top:12px;left:50%;transform:translateX(-50%);text-align:center}
+#title{font-size:24px;font-weight:800;color:#ffc857;letter-spacing:2px}
+#room{font-size:14px;color:#c8cdec}
+#board{top:14px;right:18px;text-align:right;font-weight:700;line-height:1.6}
+#board .me{color:#ffc857}
+#feed{top:200px;right:18px;text-align:right;font-size:14px;line-height:1.7}
+#banner{top:22%;width:100%;text-align:center;font-size:44px;font-weight:900;letter-spacing:4px}
+#center{top:38%;width:100%;text-align:center;font-size:30px;font-weight:800;color:#ff8066}
+#health{left:22px;bottom:22px;width:250px;font-size:34px;font-weight:900}
+.bar{height:10px;background:#000a;border-radius:5px;overflow:hidden}
+#hpBar{height:100%;width:100%;background:#35d07f}
+#ammo{right:22px;bottom:22px;text-align:right}
+#gunName{font-size:16px;letter-spacing:2px;color:#ffc857;font-weight:800}
+#ammoText{font-size:38px;font-weight:900}
+#slots{font-size:12px;color:#8d94b5}
+#slots b{color:#fff}
+#minimap{left:16px;top:16px;background:#000a;border:1px solid #ffffff33;border-radius:8px}
+#fps{left:50%;bottom:6px;font-size:12px;color:#8d94b5}
+#cross{left:50%;top:50%;--gap:7px}
+#cross i{position:absolute;background:#fff;box-shadow:0 0 2px #000}
+#cross i:nth-child(-n+2){width:2px;height:9px;left:-1px}
+#cross i:nth-child(n+3){width:9px;height:2px;top:-1px}
+#cross i:nth-child(1){bottom:var(--gap)}
+#cross i:nth-child(2){top:var(--gap)}
+#cross i:nth-child(3){right:var(--gap)}
+#cross i:nth-child(4){left:var(--gap)}
+#hitmark{left:50%;top:50%;transform:translate(-50%,-50%);font-size:30px;opacity:0}
+#vignette{inset:0;box-shadow:inset 0 0 180px 60px #c00;opacity:0}
+#scope{inset:0;display:none;background:radial-gradient(circle at center,#0000 0,#0000 34vh,#000 34.5vh)}
+
+/* home screen: menu on the left, character on the right, nothing taller than the window */
+#menu{position:fixed;inset:0;display:flex}
+#side{width:min(420px,46vw);height:100%;overflow-y:auto;padding:20px 24px;background:#10121bee;border-right:1px solid #33384f}
+#side h1{text-align:left;font-size:28px;letter-spacing:3px;margin-bottom:8px}
+#side h3{margin-top:18px;font-size:16px}
+#side label{margin:8px 0 4px}
+#side button.big{margin-top:8px;padding:10px}
+#side .grid{display:grid;grid-template-columns:repeat(3,1fr)}
+#side .grid button{padding:7px 4px;font-size:13px}
+#msg{margin-top:8px;color:#ffc857}
+.keys p{margin:10px 0;line-height:1.5}
+#stage{flex:1;min-width:0;min-height:0;position:relative}
+#preview{position:absolute;inset:4% 0 0;width:100%;height:96%;display:block;background:transparent}
+#side{color-scheme:dark}
+@media (max-width:700px){
+  #menu{flex-direction:column-reverse}
+  #side{width:100%;height:62%;border-right:0;border-top:1px solid #33384f}
 }
 
-.panel {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  max-width: 560px;
-}
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-button.main {
-  background: #ffb02e;
-  border-color: #ffb02e;
-  color: #14100a;
-  font-size: 24px;
-  min-width: 220px;
-}
-select,
-input {
-  background: #07090d;
-  color: #f3eee2;
-  border: 2px solid #f3eee266;
-  padding: 10px;
-  font: inherit;
-  width: 220px;
-}
+/* background: a light shade over the map, darker behind How to play, and a fade between maps */
+#shade,#fade{position:absolute;inset:0;pointer-events:none}
+#shade{background:#05060a4d;transition:background .3s}
+#shade.dark{background:#05060a99}
+#fade{background:#05060a;opacity:0;transition:opacity .25s}
+#side,#stage{position:relative;z-index:1}
+#mapName{position:absolute;top:16px;right:20px;z-index:1;font-size:24px;font-weight:800;letter-spacing:4px;text-transform:uppercase;text-shadow:0 2px 6px #000}

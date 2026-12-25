@@ -1,586 +1,355 @@
-const $ = (id) => document.getElementById(id);
-const renderer = new THREE.WebGLRenderer({
-  antialias: true,
-  powerPreference: 'high-performance',
-});
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-renderer.autoClear = false;
-document.body.prepend(renderer.domElement);
-const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 150);
-camera.rotation.order = 'YXZ';
-const gunCam = new THREE.PerspectiveCamera(60, 1, 0.01, 10),
-  gunScene = new THREE.Scene();
-gunScene.add(new THREE.HemisphereLight(0xffffff, 0x443322, 1.1));
-const gunModel = makeViewModel();
-gunScene.add(gunModel);
-function resize() {
-  renderer.setSize(innerWidth, innerHeight);
-  for (const c of [camera, gunCam]) {
-    c.aspect = innerWidth / innerHeight;
-    c.updateProjectionMatrix();
+'use strict';
+/* The rules: moving, shooting, enemies, health and waves. */
+let G = null;                       // the current match (null while in the menu)
+const V3 = THREE.Vector3;
+const rnd = (a,b) => a + Math.random()*(b-a);
+const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
+const num = (v,d=0) => Number.isFinite(v) ? v : d;
+const lookDir = (yaw,pitch) => new V3(-Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw)*Math.cos(pitch));
+
+function newGame(mode, myId){
+  return {mode, myId, players:new Map(), enemies:new Map(), pickups:new Map(), rockets:[], orbs:[],
+    wave:0, toSpawn:0, spawnT:0, breakT:3, over:false, winner:'', nextId:1, sendT:0, flowT:0,
+    me:{x:0,y:0,z:0, vx:0,vy:0,vz:0, px:0,py:0,pz:0, yaw:0, pitch:0, ground:true, gun:0,
+        ammo:GUNS.map(g=>g.mag), reload:0, cool:0, click:0, ads:0, kick:0, flash:0, switching:0, hurt:0, bob:0, shake:0}};
+}
+function addPlayer(id, prof){
+  const fig = Models.fromProfile(cleanProfile(prof)); World.scene.add(fig.root);
+  const p = {id, prof:cleanProfile(prof), fig, x:0,y:0,z:0, yaw:0, pitch:0, gun:0, hp:100, alive:true, score:0, deaths:0, respawn:0, safe:2, buf:[]};
+  G.players.set(id,p); return p;
+}
+function removePlayer(id){ const p = G.players.get(id); if (p){ World.scene.remove(p.fig.root); G.players.delete(id); } }
+function addEnemy(id, type, x, z){
+  const t = ENEMIES[type];
+  const fig = Models.person(t.skin, t.shirt, t.pants, type === 'brute' ? 'Helmet' : 'None', t.scale);
+  if (t.ranged) Models.holdGun(fig, 1);
+  if (!t.ranged){ fig.arms[0].rotation.x = fig.arms[1].rotation.x = 1.4; }
+  World.scene.add(fig.root);
+  const e = {id,type,fig,x,y:0,z,yaw:0,hp:t.hp,max:t.hp,cool:rnd(.8,2),buf:[],moved:0, lx:x, lz:z};
+  G.enemies.set(id,e); return e;
+}
+function removeEnemy(id){ const e = G.enemies.get(id); if (e){ World.scene.remove(e.fig.root); G.enemies.delete(id); } }
+function setPickup(id,x,z){
+  const m = new THREE.Group();
+  const add = (w,h,d,c,y) => { const b = new THREE.Mesh(Models.BOX, Models.mat(c)); b.scale.set(w,h,d); b.position.y = y||0; m.add(b); };
+  add(.5,.32,.3,0xf4f4f4); add(.3,.09,.32,0xd63031); add(.09,.28,.32,0xd63031);
+  m.position.set(x,.5,z); World.scene.add(m); G.pickups.set(id,{id,x,z,m,life:15});
+}
+function removePickup(id){ const k = G.pickups.get(id); if (k){ World.scene.remove(k.m); G.pickups.delete(id); } }
+function clearMatch(){
+  if (!G) return;
+  for (const id of [...G.players.keys()]) removePlayer(id);
+  for (const id of [...G.enemies.keys()]) removeEnemy(id);
+  for (const id of [...G.pickups.keys()]) removePickup(id);
+  for (const r of G.rockets) World.scene.remove(r.m);
+  for (const o of G.orbs) World.scene.remove(o.m);
+  Effects.clear(); G = null;
+}
+
+/* ---------- events everyone receives ---------- */
+function applyEvent(m){
+  const me = G.me;
+  if (m.t === 'shot') showShot(m);
+  else if (m.t === 'orb'){
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(.17,8,6), new THREE.MeshBasicMaterial({color:0xd45cff}));
+    mesh.position.set(m.x,m.y,m.z); World.scene.add(mesh);
+    G.orbs.push({m:mesh, v:new V3(m.vx,m.vy,m.vz), life:5, dmg:m.d});
   }
+  else if (m.t === 'dead'){
+    Effects.burst(m.x,m.y,m.z, 0xb3202a, 26, 4, 1.6);
+    if (m.by === G.myId){ Sound.play('kill'); UI.hitmark(true); }
+  }
+  else if (m.t === 'hurt' && m.id === G.myId){ me.hurt = .5; me.shake = .25; Sound.play('hurt'); }
+  else if (m.t === 'die'){
+    Effects.burst(m.x,m.y+1,m.z, 0xd63031, 40, 5, 1.8);
+    UI.feed(m.by ? m.by + ' ➜ ' + m.name : m.name + ' was taken down');
+  }
+  else if (m.t === 'spawn'){
+    if (m.id === G.myId){
+      Object.assign(me, {x:m.x,y:0,z:m.z,px:m.x,py:0,pz:m.z,vx:0,vy:0,vz:0,pitch:0,reload:0,ammo:GUNS.map(g=>g.mag)});
+      me.yaw = Math.atan2(m.x, m.z);          // face the middle of the map
+    } else { const p = G.players.get(m.id); if (p){ p.buf.length = 0; p.x = m.x; p.y = 0; p.z = m.z; } }
+  }
+  else if (m.t === 'banner') UI.banner(m.text);
 }
-addEventListener('resize', resize);
-resize();
 
-let state = 'menu',
-  map,
-  mapName = 'Dungeon',
-  player,
-  enemies = [],
-  shots = [],
-  keys = {},
-  firing = false,
-  aiming = false;
-let third = false,
-  clock = 0,
-  menuTime = 0,
-  auto = true,
-  audio;
-const LEVELS = {
-  Easy: { dmg: 5, delay: 1.6, speed: 0.8, count: 0.7 },
-  Medium: { dmg: 9, delay: 1, speed: 1, count: 1 },
-  Hard: { dmg: 15, delay: 0.65, speed: 1.3, count: 1.4 },
-};
-let level = 'Medium';
-const ray = new THREE.Raycaster(),
-  vec3 = (x, y, z) => new THREE.Vector3(x, y, z);
+/* ---------- the host keeps the score ---------- */
+function hostReceive(from, m){
+  if (!G || !m) return;
+  const p = G.players.get(from); if (!p) return;
+  if (m.t === 'state'){
+    const lim = World.size*CELL/2;
+    p.x = clamp(num(m.x),-lim,lim); p.y = clamp(num(m.y),0,8); p.z = clamp(num(m.z),-lim,lim);
+    p.yaw = num(m.yaw); p.pitch = clamp(num(m.pitch),-1.5,1.5); p.gun = clamp(num(m.g)|0,0,GUNS.length-1);
+    if (from !== G.myId) pushSnap(p);
+  }
+  else if (m.t === 'shot'){
+    if (!Array.isArray(m.o) || !Array.isArray(m.e)) return;
+    const s = {t:'shot', by:from, g:clamp(num(m.g)|0,0,GUNS.length-1), o:m.o.slice(0,3).map(v=>num(v)), e:m.e.slice(0,10).map(a=>(Array.isArray(a)?a:[]).slice(0,3).map(v=>num(v)))};
+    if (from !== G.myId) applyEvent(s);
+    Net.broadcast(s, from);
+  }
+  else if (m.t === 'hitE') damageEnemy(m.id, clamp(num(m.d),0,240), from);
+  else if (m.t === 'hitP'){ if (G.mode === 'pvp') damagePlayer(m.id, clamp(num(m.d),0,240), from); }
+  else if (m.t === 'self'){ if (G.mode === 'coop') damagePlayer(from, clamp(num(m.d),0,60), null); }
+  else if (m.t === 'take'){ if (p.alive && G.pickups.has(m.id)){ removePickup(m.id); p.hp = Math.min(100, p.hp+35); } }
+}
+function damagePlayer(id, dmg, by){
+  const p = G.players.get(id);
+  if (!p || !p.alive || p.safe > 0 || G.over) return;
+  p.hp -= dmg; Net.emit({t:'hurt', id});
+  if (p.hp > 0) return;
+  p.hp = 0; p.alive = false; p.deaths++; p.respawn = G.mode === 'pvp' ? 3 : 6;
+  const killer = by && by !== id ? G.players.get(by) : null;
+  if (killer && ++killer.score >= KILLS_TO_WIN){ G.over = true; G.winner = killer.prof.name + ' wins!'; }
+  Net.emit({t:'die', x:p.x, y:p.y, z:p.z, name:p.prof.name, by:killer ? killer.prof.name : ''});
+  checkTeam();
+}
+function checkTeam(){
+  if (G.mode === 'coop' && !G.over && ![...G.players.values()].some(q => q.alive)){ G.over = true; G.winner = 'Defeated at wave ' + G.wave; }
+}
+function damageEnemy(id, dmg, by){
+  const e = G.enemies.get(id); if (!e) return;
+  if ((e.hp -= dmg) > 0) return;
+  const t = ENEMIES[e.type], p = G.players.get(by);
+  if (p) p.score += t.pts;
+  Net.emit({t:'dead', x:e.x, y:e.y+t.h*.6, z:e.z, by});
+  if (Math.random() < .18) setPickup(G.nextId++, e.x, e.z);
+  removeEnemy(id);
+}
+function respawn(p){
+  const others = [...G.players.values()].filter(q => q !== p && q.alive);
+  let best = World.playerSpawns[0], score = -1;
+  for (const s of World.playerSpawns){           // pick the spot farthest from trouble
+    let near = 99;
+    for (const q of [...others, ...G.enemies.values()]) near = Math.min(near, Math.hypot(q.x-s[0], q.z-s[1]));
+    near += Math.random()*4;
+    if (near > score){ score = near; best = s; }
+  }
+  Object.assign(p, {hp:100, alive:true, safe:2.5, respawn:0, x:best[0], y:0, z:best[1]}); p.buf.length = 0;
+  Net.emit({t:'spawn', id:p.id, x:best[0], z:best[1]});
+}
+function restart(){
+  for (const id of [...G.enemies.keys()]) removeEnemy(id);
+  for (const id of [...G.pickups.keys()]) removePickup(id);
+  Object.assign(G, {wave:0, toSpawn:0, breakT:3, over:false, winner:''});
+  for (const p of G.players.values()){ p.score = 0; p.deaths = 0; respawn(p); }
+}
 
-function beep(freq, len, type = 'square', vol = 0.06) {
-  try {
-    audio ||= new AudioContext();
-    const o = audio.createOscillator(),
-      g = audio.createGain(),
-      t = audio.currentTime;
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    o.frequency.exponentialRampToValueAtTime(30, t + len);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + len);
-    o.connect(g).connect(audio.destination);
-    o.start();
-    o.stop(t + len);
-  } catch (e) {}
+/* ---------- smoothing for things controlled by another computer ---------- */
+function pushSnap(o){ o.buf.push({t:performance.now(), x:o.x, y:o.y, z:o.z, yaw:o.yaw}); if (o.buf.length > 20) o.buf.shift(); }
+function smooth(o){
+  const b = o.buf, t = performance.now() - 100;
+  if (!b.length) return o;
+  if (t <= b[0].t) return b[0];
+  for (let i=b.length-2;i>=0;i--){
+    const a = b[i], n = b[i+1];
+    if (a.t <= t && t <= n.t){
+      const k = (t-a.t)/(n.t-a.t || 1), turn = Math.atan2(Math.sin(n.yaw-a.yaw), Math.cos(n.yaw-a.yaw));
+      return {x:a.x+(n.x-a.x)*k, y:a.y+(n.y-a.y)*k, z:a.z+(n.z-a.z)*k, yaw:a.yaw+turn*k};
+    }
+  }
+  return b[b.length-1];
 }
-function load(name) {
-  mapName = name;
-  map = buildMap(name);
-  enemies = [];
-  shots = [];
-  document
-    .querySelectorAll('#maps button')
-    .forEach((b) => b.classList.toggle('on', b.textContent === name));
-}
-function spawn() {
-  let x,
-    z,
-    i = 0;
-  do {
-    x = Math.random() * 66 - 33;
-    z = Math.random() * 66 - 33;
-  } while (
-    i++ < 60 &&
-    (blocked(map, x, z, 0.6, 0) ||
-      Math.hypot(x, z) > (map.radius || 99) ||
-      (player && Math.hypot(x - player.pos.x, z - player.pos.z) < 12))
-  );
-  const e = makeEnemy(mapName);
-  e.position.set(x, 0, z);
-  map.scene.add(e);
-  Object.assign(e, {
-    hp: e.type.hp,
-    cool: 1 + Math.random() * 2,
-    dead: 0,
-    side: Math.random() < 0.5 ? 1 : -1,
-  });
-  enemies.push(e);
-}
-function freeSpot() {
-  let x, z;
-  do [x, z] = [Math.random() * 66 - 33, Math.random() * 66 - 33];
-  while (blocked(map, x, z, 1, 0) || Math.hypot(x, z) > (map.radius || 99));
-  return vec3(x, 0, z);
-}
-function menu() {
-  netLeave();
-  panel('home');
-  state = 'menu';
-  player = null;
-  auto = true;
-  menuTime = 0;
-  camera.fov = 75;
-  camera.updateProjectionMatrix();
-  document.exitPointerLock?.();
-  $('menu').hidden = false;
-  $('pause').hidden = $('hud').hidden = true;
-  $('hurt').style.opacity = 0;
-  showMap(mapName);
-}
-function showMap(name) {
-  load(name);
-  for (let i = 0; i < 8; i++) spawn();
-}
-function start() {
-  load(mapName);
-  player = {
-    pos: net.on ? freeSpot() : vec3(0, 0, mapName === 'Arena' ? 22 : 31),
-    vy: 0,
-    yaw: 0,
-    pitch: 0,
-    hp: 100,
-    ammo: 30,
-    reload: 0,
-    cool: 0,
-    kick: 0,
-    bob: 0,
-    score: 0,
-    wave: 0,
-    next: 1,
-    msg: 0,
-    hit: 0,
+const where = e => Net.isHost() ? e : smooth(e);
+
+/* ---------- shooting ---------- */
+function bodyBox(x,y,z,r,y0,y1){ return {x0:x-r, x1:x+r, y0:y+y0, y1:y+y1, z0:z-r, z1:z+r}; }
+/* first thing a ray touches: wall, enemy or (in deathmatch) another player */
+function trace(o, d, max){
+  let t = World.raycast(o,d,max), hit = null, head = false;
+  const test = (pos, r, h, obj) => {
+    const top = World.rayBox(o,d,bodyBox(pos.x,pos.y,pos.z,r*.6,h*.8,h));
+    const body = World.rayBox(o,d,bodyBox(pos.x,pos.y,pos.z,r,0,h*.8));
+    const near = Math.min(top,body);
+    if (near < t){ t = near; hit = obj; head = top <= body; }
   };
-  player.body = makeSoldier(0x2f5d8a, 0x55e6ff);
-  map.scene.add(player.body);
-  keys = {};
-  $('menu').hidden = true;
-  resume();
+  for (const e of G.enemies.values()){ const c = ENEMIES[e.type]; test(where(e), c.r, c.h, {enemy:e}); }
+  if (G.mode === 'pvp') for (const p of G.players.values()) if (p.id !== G.myId && p.alive) test(smooth(p), .38, 1.8, {player:p});
+  return {t, hit, head, point:o.clone().addScaledVector(d,t)};
 }
-function lock() {
-  try {
-    renderer.domElement.requestPointerLock()?.catch?.(() => {});
-  } catch (e) {}
+function showShot(s){
+  const g = GUNS[s.g], from = new V3(...s.o), p = G.players.get(s.by), mine = s.by === G.myId;
+  const far = G.players.get(G.myId);
+  Sound.play(g.name, mine ? 1 : far ? clamp(1 - from.distanceTo(new V3(far.x,1.6,far.z))/45, 0, .7) : .4);
+  for (const end of s.e){
+    const to = new V3(...end);
+    if (g.rocket) launchRocket(from, to, mine);
+    else { Effects.trail(from, to); if (!mine) Effects.burst(to.x,to.y,to.z,0xffd27a,3,2,.7); }
+  }
+  if (p && !mine) Effects.burst(from.x,from.y,from.z,0xffc040,5,1.5);
 }
-function resume() {
-  state = 'play';
-  $('pause').hidden = true;
-  $('hud').hidden = false;
-  document.activeElement.blur();
-  lock();
+function launchRocket(from, to, mine){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(.16,.16,.55), new THREE.MeshBasicMaterial({color:0xff7a30}));
+  const dir = to.clone().sub(from), dist = dir.length(); dir.normalize();
+  m.position.copy(from); m.lookAt(to); World.scene.add(m);
+  G.rockets.push({m, dir, left:dist, mine});
 }
-function pause(over) {
-  state = over ? 'over' : 'paused';
-  keys = {};
-  firing = aiming = false;
-  document.exitPointerLock?.();
-  $('ptitle').textContent = over ? 'You fell' : 'Paused';
-  $('pinfo').textContent = net.on
-    ? `Room ${net.code}. The match keeps running.`
-    : `Wave ${player.wave}, score ${player.score}`;
-  $('restart').hidden = net.on;
-  $('resume').hidden = !!over;
-  $('pause').hidden = false;
+function explode(at, mine){
+  const g = GUNS[4];
+  Effects.burst(at.x,at.y,at.z,0xffb030,45,7,2.2); Effects.burst(at.x,at.y,at.z,0x555555,20,4,3);
+  const me = G.players.get(G.myId);
+  const dist = me ? at.distanceTo(new V3(G.me.x,G.me.y+1,G.me.z)) : 99;
+  Sound.play('boom', clamp(1-dist/45,.15,1)); if (dist < 12) G.me.shake = .35;
+  if (!mine) return;
+  const hurt = (pos,h) => { const c = new V3(pos.x,pos.y+h*.5,pos.z), d = c.distanceTo(at);
+    return d < g.blast && World.sees(at.clone().setY(Math.max(at.y,.3)), c) ? Math.round(g.dmg*(1-d/g.blast*.6)) : 0; };
+  for (const e of [...G.enemies.values()]){ const d = hurt(where(e), ENEMIES[e.type].h); if (d){ Net.toHost({t:'hitE', id:e.id, d}); UI.hitmark(false); } }
+  if (G.mode === 'pvp') for (const p of G.players.values()) if (p.id !== G.myId && p.alive){ const d = hurt(smooth(p),1.8); if (d){ Net.toHost({t:'hitP', id:p.id, d}); UI.hitmark(false); } }
 }
-for (const name in MAPS) {
-  const b = document.createElement('button');
-  b.textContent = name;
-  b.onclick = () => {
-    auto = false;
-    showMap(name);
-  };
-  $('maps').append(b);
+function fire(camPos){
+  const m = G.me, g = GUNS[m.gun];
+  if (m.cool > 0 || m.reload > 0 || m.switching > 0) return;
+  if (m.ammo[m.gun] <= 0){ Sound.play('empty'); reload(); return; }
+  m.ammo[m.gun]--; m.cool = g.rate; m.click = 0; m.kick = 1; m.flash = .05;
+  const eye = new V3(m.x, m.y+EYE, m.z), look = lookDir(m.yaw, m.pitch);
+  // in third person, find what the crosshair points at, then shoot from the body toward it
+  if (camPos && camPos.distanceTo(eye) > .3){
+    const aim = trace(camPos, look, g.range + 6).point;
+    look.copy(aim).sub(eye).normalize();
+  }
+  const right = new V3(Math.cos(m.yaw), 0, -Math.sin(m.yaw));
+  const muzzle = eye.clone().addScaledVector(look,.8).addScaledVector(right,.2*(1-m.ads)); muzzle.y -= .18;
+  const spread = g.spread * (m.ads > .5 ? (m.gun === 3 ? 0 : .45) : 1);
+  const ends = [], damage = new Map();
+  for (let i=0;i<g.pellets;i++){
+    const d = look.clone().add(new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(spread)).normalize();
+    const r = trace(eye, d, g.range);
+    ends.push([+r.point.x.toFixed(2), +r.point.y.toFixed(2), +r.point.z.toFixed(2)]);
+    if (g.rocket) continue;
+    if (r.hit){
+      Effects.burst(r.point.x,r.point.y,r.point.z,0xc0202a,5,2.5);
+      damage.set(r.hit, (damage.get(r.hit)||0) + g.dmg*(r.head ? 2 : 1));
+      if (r.head) damage.head = true;
+    } else if (r.t < g.range) Effects.burst(r.point.x,r.point.y,r.point.z,0xffd27a,4,2,.6);
+  }
+  for (const [hit,d] of damage){
+    UI.hitmark(damage.head); Sound.play('hit');
+    if (hit.enemy) Net.toHost({t:'hitE', id:hit.enemy.id, d:Math.round(d)});
+    else Net.toHost({t:'hitP', id:hit.player.id, d:Math.round(d)});
+  }
+  const shot = {t:'shot', by:G.myId, g:m.gun, o:muzzle.toArray().map(v=>+v.toFixed(2)), e:ends};
+  showShot(shot); Net.toHost(shot);
+  m.pitch = clamp(m.pitch + g.kick*(1-m.ads*.4), -1.45, 1.45); m.yaw += rnd(-g.kick,g.kick)*.3;
+  if (m.ammo[m.gun] === 0) reload();
 }
-function panel(name) {
-  document
-    .querySelectorAll('[data-panel]')
-    .forEach((p) => (p.hidden = p.dataset.panel !== name));
-  $('status').textContent = '';
+function reload(){
+  const m = G.me, g = GUNS[m.gun];
+  if (m.reload <= 0 && m.ammo[m.gun] < g.mag){ m.reload = g.reload; Sound.play('reload'); }
 }
-document
-  .querySelectorAll('[data-go]')
-  .forEach((b) => (b.onclick = () => panel(b.dataset.go)));
-for (const name in LEVELS) {
-  const b = document.createElement('button');
-  b.textContent = name;
-  b.className = name === level ? 'on' : '';
-  b.onclick = () => {
-    level = name;
-    for (const other of $('diffs').children) other.classList.toggle('on', other === b);
-  };
-  $('diffs').append(b);
+function setGun(i){
+  const m = G.me; if (i === m.gun) return;
+  m.gun = i; m.reload = 0; m.switching = .3; m.cool = 0;
 }
-for (const name in MAPS) $('room-map').add(new Option(name));
-$('room-map').onchange = () => {
-  auto = false;
-  showMap($('room-map').value);
-};
-$('create').onclick = () => hostRoom($('room-map').value);
-$('join').onclick = () => joinRoom($('code').value.trim().toUpperCase());
-$('play').onclick = start;
-$('resume').onclick = resume;
-$('restart').onclick = start;
-$('quit').onclick = menu;
 
-addEventListener('keydown', (e) => {
-  if (e.code === 'KeyP' || e.code === 'Escape') {
-    if (state === 'play') pause();
-    else if (state === 'paused' && e.code === 'KeyP') resume();
-    return;
-  }
-  if (state !== 'play') return;
-  e.preventDefault();
-  keys[e.code] = true;
-  if (e.code === 'KeyV' && !e.repeat) third = !third;
-  if (e.code === 'KeyR') reload();
-});
-addEventListener('keyup', (e) => (keys[e.code] = false));
-addEventListener('mousemove', (e) => {
-  if (state !== 'play') return;
-  const s = aiming ? 0.0012 : 0.0022;
-  player.yaw -= e.movementX * s;
-  player.pitch = Math.max(-1.3, Math.min(1.3, player.pitch - e.movementY * s));
-});
-renderer.domElement.addEventListener('mousedown', (e) => {
-  if (state !== 'play') return;
-  if (!document.pointerLockElement) lock();
-  if (e.button === 0) firing = true;
-  if (e.button === 2) aiming = true;
-});
-addEventListener('mouseup', (e) => {
-  if (e.button === 0) firing = false;
-  if (e.button === 2) aiming = false;
-});
-addEventListener('contextmenu', (e) => e.preventDefault());
-document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement && state === 'play') pause();
-});
-addEventListener('blur', () => {
-  if (state === 'play') pause();
-});
+/* ---------- my own movement (never waits for the network) ---------- */
+function updateMe(dt, input, camPos){
+  const m = G.me, p = G.players.get(G.myId);
+  m.px = m.x; m.py = m.y; m.pz = m.z;
+  m.cool -= dt; m.switching -= dt; m.click -= dt; m.hurt -= dt; m.flash -= dt;
+  m.kick = Math.max(0, m.kick - dt*7); m.shake = Math.max(0, m.shake - dt);
+  if (m.reload > 0 && (m.reload -= dt) <= 0) m.ammo[m.gun] = GUNS[m.gun].mag;
+  if (!p || !p.alive || G.over) return;
+  const k = input.keys, on = input.active;
+  const f = on ? (k.KeyW||k.ArrowUp?1:0) - (k.KeyS||k.ArrowDown?1:0) : 0;
+  const s = on ? (k.KeyD||k.ArrowRight?1:0) - (k.KeyA||k.ArrowLeft?1:0) : 0;
+  m.ads += ((on && input.aim && m.reload <= 0 ? 1 : 0) - m.ads) * Math.min(1, dt*14);
+  const run = (k.ShiftLeft||k.ShiftRight) && f > 0 && m.ads < .3;
+  const speed = (run ? 7.8 : 5.2) * (1 - m.ads*.4), len = Math.hypot(f,s) || 1;
+  const tx = (-Math.sin(m.yaw)*f + Math.cos(m.yaw)*s)/len*speed;
+  const tz = (-Math.cos(m.yaw)*f - Math.sin(m.yaw)*s)/len*speed;
+  const grip = Math.min(1, dt*(m.ground ? 14 : 4));
+  m.vx += (tx-m.vx)*grip; m.vz += (tz-m.vz)*grip;
+  World.move(m, m.vx*dt, m.vz*dt, .34);
+  if (on && k.Space && m.ground){ m.vy = 7.6; m.ground = false; Sound.play('jump'); }
+  m.vy -= 20*dt; m.y += m.vy*dt;
+  const floor = World.ground(m.x, m.z, .34);
+  if (m.y <= floor){ m.y = floor; m.vy = 0; m.ground = true; } else m.ground = false;
+  const moved = Math.hypot(m.x-m.px, m.z-m.pz);
+  if (m.ground && moved > .005){ const before = Math.sin(m.bob); m.bob += moved*2.4; if (before*Math.sin(m.bob) < 0) Sound.play('step'); }
+  if (on && (m.click > 0 || (GUNS[m.gun].auto && input.fire))) fire(camPos);
+  if (p.hp < 100) for (const kit of G.pickups.values()) if (Math.hypot(kit.x-m.x, kit.z-m.z) < .9){ Net.toHost({t:'take', id:kit.id}); break; }
+  Object.assign(p, {x:m.x, y:m.y, z:m.z, yaw:m.yaw, pitch:m.pitch, gun:m.gun});
+}
 
-function reload() {
-  if (!player.reload && player.ammo < 30) {
-    player.reload = 1.3;
-    beep(200, 0.25, 'triangle');
+/* ---------- enemies and waves (runs on the host) ---------- */
+const level = () => LEVELS[settings.level] || LEVELS.medium;
+function spawnEnemy(){
+  const w = G.wave, roll = Math.random();
+  let type = 'zombie';
+  if (w >= 2 && roll < .28) type = 'runner';
+  if (w >= 3 && roll > .72) type = 'gunner';
+  if ((w >= 4 && roll > .94) || (w%5 === 0 && G.toSpawn === 1)) type = 'brute';
+  const live = [...G.players.values()].filter(p => p.alive);
+  const spots = World.enemySpawns.filter(s => live.every(p => Math.hypot(p.x-s[0],p.z-s[1]) > 9));
+  const list = spots.length ? spots : World.enemySpawns;
+  const [x,z] = list[Math.random()*list.length|0];
+  const e = addEnemy(G.nextId++, type, x+rnd(-.5,.5), z+rnd(-.5,.5));
+  e.hp = e.max = Math.round(e.max*(1+(w-1)*.08));
+}
+function updateHost(dt){
+  for (const p of G.players.values()){
+    p.safe -= dt;
+    if (!p.alive && !G.over && (p.respawn -= dt) <= 0) respawn(p);
   }
-}
-function shoot() {
-  if (!player.ammo) return reload();
-  player.ammo--;
-  player.cool = 0.12;
-  player.kick = 1;
-  beep(220, 0.12, 'sawtooth', 0.09);
-  const spread = aiming ? 0.004 : 0.018;
-  camera.updateMatrixWorld();
-  ray.setFromCamera(
-    { x: (Math.random() - 0.5) * spread, y: (Math.random() - 0.5) * spread },
-    camera,
-  );
-  const live = net.on ? Object.values(net.others) : enemies.filter((e) => !e.dead);
-  live.forEach((e) => e.updateMatrixWorld(true));
-  // in third person, ignore scenery between the camera and your character
-  ray.near = third ? camera.position.distanceTo(player.pos) - 0.5 : 0;
-  const hit = ray.intersectObjects([...map.cover, ...live], true)[0];
-  ray.near = 0;
-  if (!hit) return;
-  addShot(hit.point, vec3(0, 0, 0), 0.12, 0xffe08a, false);
-  const enemy = live.find(
-    (e) => e === hit.object.parent || e === hit.object.parent.parent,
-  );
-  if (!enemy) return;
-  const head = hit.point.y > 1.6 * (enemy.scale?.y || 1);
-  if (net.on) {
-    netSend({ t: 'hit', id: net.id, to: enemy.netId, dmg: head ? 60 : 20 });
-    player.hit = 0.12;
-    return beep(600, 0.08);
+  if (G.over) return;
+  for (const k of [...G.pickups.values()]) if ((k.life -= dt) <= 0) removePickup(k.id);
+  if (G.mode !== 'coop') return;
+  if (G.toSpawn > 0){
+    if ((G.spawnT -= dt) <= 0 && G.enemies.size < 24){ spawnEnemy(); G.toSpawn--; G.spawnT = Math.max(.35, 1.3-G.wave*.06); }
+  } else if (!G.enemies.size && (G.breakT -= dt) <= 0){
+    G.wave++; G.breakT = 4; G.toSpawn = Math.round((3 + G.wave*2 + (G.players.size-1)*(1+G.wave)) * level().count);
+    Net.emit({t:'banner', text:'WAVE ' + G.wave});
   }
-  enemy.hp -= head ? enemy.hp : 34;
-  player.hit = 0.12;
-  beep(head ? 900 : 600, 0.08);
-  if (enemy.hp <= 0) {
-    enemy.dead = 0.01;
-    player.score += head ? 150 : 100;
-  }
-}
-function addShot(pos, vel, life, color, hostile) {
-  const m = box(
-    map.scene,
-    hostile ? 0.22 : 0.14,
-    hostile ? 0.22 : 0.14,
-    hostile ? 0.22 : 0.14,
-    color,
-    pos.x,
-    pos.y,
-    pos.z,
-    true,
-  );
-  shots.push({ m, vel, life, hostile });
-}
-// legs move only as far as the body really moved
-function stride(e, moved) {
-  e.step = (e.step || 0) + moved * 3.2;
-  e.legs.forEach(
-    (l, i) => (l.rotation.x = moved > 0.001 ? Math.sin(e.step + i * Math.PI) * 0.6 : 0),
-  );
-}
-// a spot far away with a clear straight path to it
-function newGoal(e) {
-  const from = vec3(e.position.x, 0.5, e.position.z);
-  for (let i = 0; i < 40; i++) {
-    const to = vec3(Math.random() * 64 - 32, 0.5, Math.random() * 64 - 32),
-      dir = to.clone().sub(from),
-      len = dir.length();
-    if (len < 8 || blocked(map, to.x, to.z, 0.8, 0)) continue;
-    const clear = [-0.5, 0, 0.5].every((o) => {
-      ray.set(
-        vec3(from.x - (dir.z / len) * o, 0.5, from.z + (dir.x / len) * o),
-        dir.clone().normalize(),
-      );
-      const hit = ray.intersectObjects(map.walls)[0];
-      return !hit || hit.distance > len;
-    });
-    if (clear) return to;
-  }
-}
-// home screen: walk from spot to spot, facing where they go
-function patrol(e, dt) {
-  e.goal ||= newGoal(e);
-  if (!e.goal) return stride(e, 0);
-  const dx = e.goal.x - e.position.x,
-    dz = e.goal.z - e.position.z,
-    d = Math.hypot(dx, dz);
-  if (d < 0.3) {
-    e.goal = null;
-    return;
-  }
-  const old = e.position.clone(),
-    sp = 2.4 * dt;
-  slide(map, e.position, (dx / d) * sp, (dz / d) * sp, 0.45);
-  const moved = old.distanceTo(e.position);
-  if (moved < sp * 0.5) e.goal = null;
-  const turn = Math.atan2(-dx, -dz) - e.rotation.y;
-  e.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 8);
-  stride(e, moved);
-}
-function updateEnemies(dt) {
-  for (const e of [...enemies]) {
-    if (e.dead) {
-      e.dead += dt;
-      e.rotation.x = Math.min(e.dead * 4, Math.PI / 2);
-      if (e.dead > 2) {
-        map.scene.remove(e);
-        enemies.splice(enemies.indexOf(e), 1);
-      }
-      continue;
-    }
-    if (!player) {
-      patrol(e, dt);
-      continue;
-    }
-    const tx = player.pos.x,
-      tz = player.pos.z;
-    const dx = tx - e.position.x,
-      dz = tz - e.position.z,
-      d = Math.hypot(dx, dz) || 1;
-    e.rotation.y = Math.atan2(-dx, -dz);
-    let mx = dx / d,
-      mz = dz / d;
-    if (e.type.melee && d < 1.5) mx = mz = 0;
-    else if (d < 7 && !e.type.melee) {
-      mx = -mz * e.side;
-      mz = (dx / d) * e.side;
-    }
-    const old = e.position.clone(),
-      sp =
-        (2 + Math.min(player.wave * 0.15, 1.5)) * LEVELS[level].speed * e.type.speed * dt;
-    slide(map, e.position, mx * sp, mz * sp, 0.45);
-    if ((mx || mz) && old.distanceTo(e.position) < sp * 0.5) {
-      e.side *= -1;
-      slide(map, e.position, (-dz / d) * sp * e.side, (dx / d) * sp * e.side, 0.45);
-    }
-    stride(e, old.distanceTo(e.position));
+  const live = [...G.players.values()].filter(p => p.alive);
+  if ((G.flowT -= dt) <= 0){ G.flowT = .3; World.updateFlow(live); }
+  const list = [...G.enemies.values()];
+  for (const e of list){
+    const t = ENEMIES[e.type];
+    let tgt = null, dist = 1e9;
+    for (const p of live){ const d = Math.hypot(p.x-e.x, p.z-e.z); if (d < dist){ dist = d; tgt = p; } }
+    if (!tgt) continue;
     e.cool -= dt;
-    if (e.type.melee) {
-      if (d < 1.8 && e.cool <= 0 && player.pos.y < 1.5) {
-        hurtPlayer(LEVELS[level].dmg * 1.3);
-        e.cool = 1.2 * LEVELS[level].delay;
-        e.swing = 0.35;
+    const eyes = {x:e.x, y:t.h*.75, z:e.z}, chest = {x:tgt.x, y:tgt.y+1.2, z:tgt.z};
+    const sight = dist < 30 && World.sees(eyes, chest);
+    let gx = tgt.x, gz = tgt.z, go = true;
+    if (t.ranged && sight && dist < 12) go = false;
+    else if (!sight || dist > 4){ const step = World.nextStep(e.x,e.z); if (step) [gx,gz] = step; }
+    const dx = gx-e.x, dz = gz-e.z, len = Math.hypot(dx,dz);
+    if (go && dist > t.r+.5 && len > .05){
+      let mx = dx/len, mz = dz/len;
+      for (const o of list){               // keep enemies from stacking on each other
+        if (o === e) continue;
+        const ax = e.x-o.x, az = e.z-o.z, d = Math.hypot(ax,az);
+        if (d > .01 && d < .9){ mx += ax/d*.6; mz += az/d*.6; }
       }
-      // swing the weapon arm when striking
-      if (e.swing > 0)
-        e.arm.rotation.x = Math.sin(((e.swing -= dt) / 0.35) * Math.PI) * 2;
-      continue;
+      World.move(e, mx*t.speed*level().speed*dt, mz*t.speed*level().speed*dt, t.r*.8);
     }
-    if (e.cool > 0) continue;
-    e.cool = (1.4 + Math.random() * 1.6) * LEVELS[level].delay;
-    const from = vec3(e.position.x, 1.45 * e.scale.y, e.position.z),
-      aim = vec3(tx, player.pos.y + 1.3, tz).sub(from),
-      len = aim.length();
-    ray.set(from, aim.normalize());
-    const w = ray.intersectObjects(map.cover)[0];
-    if (!w || w.distance > len) {
-      addShot(from, aim.multiplyScalar(13), 3, e.type.shot, true);
-      beep(130, 0.15);
-    }
-  }
-}
-function hurtPlayer(dmg) {
-  player.hp -= dmg;
-  $('hurt').style.opacity = 1;
-  setTimeout(() => ($('hurt').style.opacity = 0), 150);
-}
-function update(dt) {
-  const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
-    r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-  const sp = ((keys.ShiftLeft ? 8 : 5) * dt) / (Math.hypot(f, r) || 1),
-    s = Math.sin(player.yaw),
-    c = Math.cos(player.yaw);
-  slide(map, player.pos, (-s * f + c * r) * sp, (-c * f - s * r) * sp, 0.45);
-  // stand on low cover
-  const ground = Math.max(
-    0,
-    ...map.solids
-      .filter(
-        (b) =>
-          player.pos.y >= b.h - 0.05 &&
-          Math.abs(player.pos.x - b.x) < b.w + 0.45 &&
-          Math.abs(player.pos.z - b.z) < b.d + 0.45,
-      )
-      .map((b) => b.h),
-  );
-  if (keys.Space && player.pos.y <= ground) player.vy = 7;
-  player.vy -= 18 * dt;
-  player.pos.y += player.vy * dt;
-  if (player.pos.y < ground) {
-    player.pos.y = ground;
-    player.vy = 0;
-  }
-  if (f || r) player.bob += dt * (keys.ShiftLeft ? 13 : 9);
-  player.cool -= dt;
-  player.hit -= dt;
-  player.msg -= dt;
-  player.kick *= Math.exp(-14 * dt);
-  if (player.reload > 0 && (player.reload -= dt) <= 0) {
-    player.reload = 0;
-    player.ammo = 30;
-  }
-  if (firing && player.cool <= 0 && !player.reload) shoot();
-  updateEnemies(dt);
-  for (let i = shots.length - 1; i >= 0; i--) {
-    const b = shots[i],
-      p = b.m.position;
-    // check the path ahead so fast bolts cannot skip through thin things
-    let stopped = false;
-    if (b.hostile) {
-      ray.set(p, b.vel.clone().normalize());
-      ray.far = b.vel.length() * dt;
-      stopped = ray.intersectObjects(map.cover).length > 0;
-      ray.far = Infinity;
-    }
-    p.addScaledVector(b.vel, dt);
-    b.life -= dt;
-    if (b.hostile) {
-      if (
-        !stopped &&
-        Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 0.5 &&
-        p.y > player.pos.y &&
-        p.y < player.pos.y + 2.1
-      ) {
-        hurtPlayer(LEVELS[level].dmg);
-        b.life = 0;
+    e.yaw = go && !sight ? Math.atan2(-dx,-dz) : Math.atan2(e.x-tgt.x, e.z-tgt.z);
+    if (t.ranged){
+      if (sight && e.cool <= 0){
+        e.cool = 1.9*level().delay;
+        const from = new V3(e.x, 1.3, e.z), v = new V3(tgt.x, tgt.y+1.1, tgt.z).sub(from).normalize().multiplyScalar(11);
+        Net.emit({t:'orb', x:from.x, y:from.y, z:from.z, vx:v.x, vy:v.y, vz:v.z, d:Math.round(t.dmg*level().dmg)});
       }
-      if (stopped) b.life = 0;
-    }
-    if (b.life <= 0) {
-      map.scene.remove(b.m);
-      shots.splice(i, 1);
-    }
-  }
-  if (!net.on && !enemies.length && (player.next -= dt) <= 0) {
-    player.wave++;
-    player.next = 2.5;
-    player.msg = 2;
-    player.hp = Math.min(100, player.hp + 25);
-    for (
-      let i = 0;
-      i < Math.min(Math.round((2 + player.wave * 2) * LEVELS[level].count), 22);
-      i++
-    )
-      spawn();
-  }
-  if (player.hp <= 0) {
-    player.hp = 0;
-    pause(true);
+    } else if (dist < t.r+.85 && Math.abs(tgt.y-e.y) < 1.4 && e.cool <= 0){ e.cool = level().delay; damagePlayer(tgt.id, t.dmg*level().dmg, null); }
   }
 }
-function view(dt) {
-  const b = player.body;
-  b.visible = third;
-  b.position.copy(player.pos);
-  b.rotation.y = player.yaw;
-  b.legs.forEach(
-    (l, i) =>
-      (l.rotation.x =
-        keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD
-          ? Math.sin(player.bob + i * Math.PI) * 0.7
-          : 0),
-  );
-  camera.rotation.set(player.pitch, player.yaw, 0);
-  const eye = vec3(player.pos.x, player.pos.y + 1.75, player.pos.z);
-  if (third) {
-    const off = vec3(0.8, 0.5, 3.4).applyEuler(camera.rotation),
-      len = off.length();
-    ray.set(eye, off.normalize());
-    const w = ray.intersectObjects(map.walls)[0];
-    camera.position
-      .copy(eye)
-      .addScaledVector(off, w ? Math.min(len, Math.max(0.2, w.distance - 0.2)) : len);
-  } else camera.position.copy(eye);
-  const fov = aiming ? 48 : 75;
-  camera.fov += (fov - camera.fov) * Math.min(1, dt * 12);
-  camera.updateProjectionMatrix();
-  const rl = player.reload ? Math.sin((1 - player.reload / 1.3) * Math.PI) : 0;
-  gunModel.position.set(
-    (aiming ? 0 : 0.24) + Math.cos(player.bob / 2) * 0.012,
-    (aiming ? -0.14 : -0.25) + Math.sin(player.bob) * 0.012 - rl * 0.3,
-    -0.55 + player.kick * 0.08,
-  );
-  gunModel.rotation.set(player.kick * 0.09 - rl * 0.7, 0, rl * 0.5);
-  gunModel.flash.visible = player.cool > 0.08;
-  $('hp').firstElementChild.style.width = player.hp + '%';
-  $('hp').lastElementChild.textContent = 'Health ' + Math.ceil(player.hp);
-  $('ammo').textContent = player.reload ? 'Reloading' : player.ammo + ' / 30';
-  $('wave').textContent = net.on
-    ? `Room ${net.code}, players ${Object.keys(net.others).length + 1}`
-    : `${level}, wave ${player.wave}`;
-  $('score').textContent = 'Score ' + player.score;
-  $('msg').textContent =
-    player.msg > 0
-      ? net.on
-        ? 'You respawned'
-        : `Wave ${player.wave}: ${ENEMIES[mapName].name}`
-      : '';
-  $('cross').className = player.hit > 0 ? 'hit' : '';
-}
-let last = performance.now();
-function loop(now) {
-  requestAnimationFrame(loop);
-  const dt = Math.min((now - last) / 1000, 0.05);
-  last = now;
-  if (state === 'play') {
-    clock += dt;
-    update(dt);
-    view(dt);
-  } else if (state === 'menu') {
-    clock += dt;
-    menuTime += dt;
-    updateEnemies(dt);
-    camera.position.set(Math.sin(clock * 0.08) * 30, 16, Math.cos(clock * 0.08) * 30);
-    camera.lookAt(0, 1, 0);
-    $('fade').style.opacity = auto && menuTime > 6.5 ? 1 : 0;
-    if (auto && menuTime > 7) {
-      const n = Object.keys(MAPS);
-      menuTime = 0;
-      showMap(n[(n.indexOf(mapName) + 1) % n.length]);
-    }
+
+/* ---------- shots in flight ---------- */
+function updateProjectiles(dt){
+  for (let i=G.rockets.length-1;i>=0;i--){
+    const r = G.rockets[i], step = Math.min(r.left, 30*dt);
+    r.m.position.addScaledVector(r.dir, step); r.left -= step;
+    Effects.burst(r.m.position.x, r.m.position.y, r.m.position.z, 0x999999, 1, .5);
+    if (r.left <= .01){ explode(r.m.position.clone(), r.mine); World.scene.remove(r.m); G.rockets.splice(i,1); }
   }
-  if (state !== 'menu') $('fade').style.opacity = 0;
-  if (player) netTick(dt);
-  renderer.clear();
-  renderer.render(map.scene, camera);
-  if (player && !third) {
-    renderer.clearDepth();
-    renderer.render(gunScene, gunCam);
+  const m = G.me, p = G.players.get(G.myId);
+  for (let i=G.orbs.length-1;i>=0;i--){
+    const o = G.orbs[i], at = o.m.position;
+    at.addScaledVector(o.v, dt); o.life -= dt;
+    let dead = o.life <= 0 || at.y < 0 || World.ground(at.x,at.z,.05) > at.y;
+    if (!dead && p && p.alive && Math.hypot(at.x-m.x, at.z-m.z) < .5 && at.y > m.y && at.y < m.y+1.85){ Net.toHost({t:'self', d:o.dmg}); dead = true; }
+    if (dead){ Effects.burst(at.x,at.y,at.z,0xd45cff,8,2); World.scene.remove(o.m); G.orbs.splice(i,1); }
   }
 }
-menu();
-requestAnimationFrame(loop);

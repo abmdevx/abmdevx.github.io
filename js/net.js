@@ -1,115 +1,101 @@
-// Multiplayer over PeerJS. The room creator relays messages between players.
-const net = {
-  on: false,
-  host: false,
-  peer: null,
-  conns: [],
-  others: {},
-  id: '',
-  code: '',
-  wait: 0,
-};
-const PREFIX = 'dungeon-strike-';
+'use strict';
+/* Online play (peer to peer). The room creator is the "host" and keeps the shared state. */
+const Net = (() => {
+  const PREFIX = 'dungeonstrike-v1-';
+  let s = null;                                   // current session
+  const isHost = () => !s || s.host;
+  const options = () => window.PEER_OPTS || {};
+  function toHost(m){ if (isHost()) hostReceive(G.myId, m); else if (s.conn && s.conn.open) s.conn.send(m); }
+  function broadcast(m, except){ if (s && s.host) for (const [id,c] of s.conns) if (id !== except && c.open) c.send(m); }
+  function emit(m){ applyEvent(m); broadcast(m); }
 
-function netSend(msg, except) {
-  net.conns.forEach((c) => c !== except && c.open && c.send(msg));
-}
-function netStatus(text) {
-  $('status').textContent = text;
-}
-function netLeave() {
-  const peer = net.peer;
-  Object.assign(net, { on: false, host: false, peer: null, conns: [], others: {} });
-  peer?.destroy();
-}
-function netRemove(id) {
-  if (net.others[id]) map.scene.remove(net.others[id]);
-  delete net.others[id];
-}
-function openPeer(id) {
-  if (!window.Peer) return netStatus('Multiplayer could not load. Check your internet.');
-  netLeave();
-  netStatus('Connecting...');
-  net.peer = new Peer(id);
-  net.peer.on('error', () =>
-    netStatus('Could not connect. Check the code and use the downloaded or hosted copy.'),
-  );
-  return net.peer;
-}
-function hostRoom(mapChoice) {
-  const code = Math.random().toString(36).slice(2, 7).toUpperCase().padEnd(5, 'X');
-  openPeer(PREFIX + code)?.on('open', (id) => {
-    Object.assign(net, { on: true, host: true, code, id });
-    mapName = mapChoice;
-    start();
-    net.peer.on('connection', (c) => {
-      c.on('open', () => {
-        net.conns.push(c);
-        c.send({ t: 'map', name: mapName });
-      });
-      c.on('data', (m) => {
-        netReceive(m);
-        netSend(m, c);
-      });
-      c.on('close', () => {
-        net.conns = net.conns.filter((x) => x !== c);
-        netRemove(c.peer);
-        netSend({ t: 'leave', id: c.peer });
-      });
-    });
-  });
-}
-function joinRoom(code) {
-  if (code.length !== 5) return netStatus('Enter the 5-character room code.');
-  openPeer()?.on('open', (id) => {
-    const c = net.peer.connect(PREFIX + code);
-    net.id = id;
-    net.code = code;
-    c.on('open', () => (net.conns = [c]));
-    c.on('data', netReceive);
-    c.on('close', () => {
-      if (!net.on) return;
-      menu();
-      panel('multi');
-      netStatus('The room was closed.');
-    });
-  });
-}
-function netReceive(m) {
-  if (m.t === 'map' && MAPS[m.name]) {
-    net.on = true;
-    mapName = m.name;
-    start();
-  } else if (!net.on || !player) return;
-  else if (m.t === 'pos') {
-    let other = net.others[m.id];
-    if (!other) {
-      other = net.others[m.id] = makeSoldier(0xa32d2d, 0xffee33);
-      other.netId = m.id;
-      other.position.set(m.x, m.y, m.z);
-      map.scene.add(other);
-    }
-    other.target = vec3(m.x, m.y, m.z);
-    other.rotation.y = m.yaw;
-  } else if (m.t === 'leave') netRemove(m.id);
-  else if (m.t === 'hit' && m.to === net.id) {
-    player.hp -= Number(m.dmg) || 0;
-    $('hurt').style.opacity = 1;
-    setTimeout(() => ($('hurt').style.opacity = 0), 150);
-    if (player.hp > 0) return;
-    netSend({ t: 'frag', id: net.id, by: m.id });
-    Object.assign(player, { hp: 100, ammo: 30, reload: 0, msg: 2, pos: freeSpot() });
-  } else if (m.t === 'frag' && m.by === net.id) player.score += 100;
-}
-function netTick(dt) {
-  if (!net.on) return;
-  for (const other of Object.values(net.others)) {
-    const old = other.position.clone();
-    other.position.lerp(other.target, Math.min(1, dt * 15));
-    stride(other, old.distanceTo(other.position));
+  function snapshot(){
+    const r = v => +v.toFixed(2);
+    return {t:'snap', w:G.wave, o:G.over, wn:G.winner,
+      p:[...G.players.values()].map(p => ({i:p.id, f:p.prof, x:r(p.x), y:r(p.y), z:r(p.z), a:r(p.yaw), b:r(p.pitch), g:p.gun, hp:Math.ceil(p.hp), al:p.alive, s:p.score, d:p.deaths, r:r(p.respawn)})),
+      e:[...G.enemies.values()].map(e => [e.id, e.type, r(e.x), r(e.z), r(e.yaw), Math.ceil(e.hp), e.max]),
+      k:[...G.pickups.values()].map(k => [k.id, r(k.x), r(k.z)])};
   }
-  if ((net.wait -= dt) > 0) return;
-  net.wait = 0.05;
-  const { x, y, z } = player.pos;
-  netSend({ t: 'pos', id: net.id, x, y, z, yaw: player.yaw });
-}
+  function applySnapshot(n){
+    G.wave = n.w; G.over = n.o; G.winner = n.wn;
+    const seen = new Set();
+    for (const d of n.p){
+      seen.add(d.i);
+      const p = G.players.get(d.i) || addPlayer(d.i, d.f);
+      Object.assign(p, {hp:d.hp, alive:d.al, score:d.s, deaths:d.d, respawn:d.r});
+      if (d.i !== G.myId){ Object.assign(p, {x:d.x, y:d.y, z:d.z, yaw:d.a, pitch:d.b, gun:d.g}); pushSnap(p); }
+    }
+    for (const id of [...G.players.keys()]) if (!seen.has(id)) removePlayer(id);
+    const alive = new Set();
+    for (const [id,type,x,z,yaw,hp,max] of n.e){
+      alive.add(id);
+      const e = G.enemies.get(id) || addEnemy(id,type,x,z);
+      Object.assign(e, {x,z,yaw,hp,max}); pushSnap(e);
+    }
+    for (const id of [...G.enemies.keys()]) if (!alive.has(id)) removeEnemy(id);
+    const kits = new Set();
+    for (const [id,x,z] of n.k){ kits.add(id); if (!G.pickups.has(id)) setPickup(id,x,z); }
+    for (const id of [...G.pickups.keys()]) if (!kits.has(id)) removePickup(id);
+  }
+
+  function makeCode(){ const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let out = ''; for (let i=0;i<5;i++) out += c[Math.random()*c.length|0]; return out; }
+  function close(){ const old = s; s = null; if (old && old.peer) old.peer.destroy(); }
+
+  function host(mapKey, mode){
+    close();
+    const code = makeCode(), peer = new Peer(PREFIX+code, options());
+    const me = s = {peer, host:true, conns:new Map(), code};
+    peer.on('open', () => { if (s === me){ startMatch(mapKey, mode, 'host'); UI.banner('ROOM ' + code, 6); } });
+    peer.on('connection', conn => {
+      conn.on('data', m => {
+        if (s !== me || !G || !m) return;
+        if (m.t !== 'hello'){ hostReceive(conn.peer, m); return; }
+        if (G.players.has(conn.peer)) return;
+        if (G.players.size >= MAX_PLAYERS){ conn.send({t:'full'}); return; }
+        me.conns.set(conn.peer, conn);
+        const p = addPlayer(conn.peer, m.f);
+        conn.send({t:'welcome', id:conn.peer, mode:G.mode, map:World.key});
+        conn.send(snapshot());
+        respawn(p);
+        emit({t:'banner', text:p.prof.name + ' joined'});
+      });
+      const gone = () => {
+        if (s !== me || !G || !me.conns.delete(conn.peer)) return;
+        const p = G.players.get(conn.peer); removePlayer(conn.peer);
+        if (p) emit({t:'banner', text:p.prof.name + ' left'});
+        checkTeam();
+      };
+      conn.on('close', gone); conn.on('error', gone);
+      conn.on('iceStateChanged', st => { if (st === 'failed' || st === 'disconnected' || st === 'closed') gone(); });
+    });
+    peer.on('error', err => { if (s === me && !G) leaveMatch('Could not create the room (' + err.type + '). Try again.'); });
+  }
+  function join(code){
+    close();
+    const peer = new Peer(options());
+    const me = s = {peer, host:false, code};
+    setTimeout(() => { if (s === me && !G) leaveMatch('Could not connect. Check the code or try another network.'); }, 15000);
+    peer.on('open', () => {
+      const conn = me.conn = peer.connect(PREFIX+code, {reliable:true, serialization:'json'});
+      conn.on('open', () => conn.send({t:'hello', f:profile}));
+      conn.on('data', m => {
+        if (s !== me || !m) return;
+        if (m.t === 'welcome') startMatch(m.map, m.mode, m.id);
+        else if (m.t === 'full') leaveMatch('That room is full.');
+        else if (!G) return;
+        else if (m.t === 'snap') applySnapshot(m);
+        else applyEvent(m);
+      });
+      const lost = () => { if (s === me) leaveMatch('The host left the game.'); };
+      conn.on('close', lost);
+      conn.on('iceStateChanged', st => { if (st === 'failed' || st === 'closed') lost(); });
+    });
+    peer.on('error', err => { if (s === me && !G) leaveMatch(err.type === 'peer-unavailable' ? 'No room with that code.' : 'Connection problem (' + err.type + ').'); });
+  }
+  function tick(){          // about 30 times a second
+    if (!s || !G) return;
+    if (s.host) broadcast(snapshot());
+    else { const m = G.me; toHost({t:'state', x:m.x, y:m.y, z:m.z, yaw:m.yaw, pitch:m.pitch, g:m.gun}); }
+  }
+  return {isHost, toHost, broadcast, emit, host, join, close, tick, get code(){ return s ? s.code : ''; }, get online(){ return !!s; }};
+})();
