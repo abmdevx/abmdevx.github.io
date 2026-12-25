@@ -267,7 +267,10 @@ function shoot() {
   );
   const live = net.on ? Object.values(net.others) : enemies.filter((e) => !e.dead);
   live.forEach((e) => e.updateMatrixWorld(true));
-  const hit = ray.intersectObjects([...map.walls, ...live], true)[0];
+  // in third person, ignore scenery between the camera and your character
+  ray.near = third ? camera.position.distanceTo(player.pos) - 0.5 : 0;
+  const hit = ray.intersectObjects([...map.cover, ...live], true)[0];
+  ray.near = 0;
   if (!hit) return;
   addShot(hit.point, vec3(0, 0, 0), 0.12, 0xffe08a, false);
   const enemy = live.find(
@@ -403,7 +406,7 @@ function updateEnemies(dt) {
       aim = vec3(tx, player.pos.y + 1.3, tz).sub(from),
       len = aim.length();
     ray.set(from, aim.normalize());
-    const w = ray.intersectObjects(map.walls)[0];
+    const w = ray.intersectObjects(map.cover)[0];
     if (!w || w.distance > len) {
       addShot(from, aim.multiplyScalar(13), 3, e.type.shot, true);
       beep(130, 0.15);
@@ -455,10 +458,19 @@ function update(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
     const b = shots[i],
       p = b.m.position;
+    // check the path ahead so fast bolts cannot skip through thin things
+    let stopped = false;
+    if (b.hostile) {
+      ray.set(p, b.vel.clone().normalize());
+      ray.far = b.vel.length() * dt;
+      stopped = ray.intersectObjects(map.cover).length > 0;
+      ray.far = Infinity;
+    }
     p.addScaledVector(b.vel, dt);
     b.life -= dt;
     if (b.hostile) {
       if (
+        !stopped &&
         Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 0.5 &&
         p.y > player.pos.y &&
         p.y < player.pos.y + 2.1
@@ -466,7 +478,7 @@ function update(dt) {
         hurtPlayer(LEVELS[level].dmg);
         b.life = 0;
       }
-      if (blocked(map, p.x, p.z, 0.1, p.y)) b.life = 0;
+      if (stopped) b.life = 0;
     }
     if (b.life <= 0) {
       map.scene.remove(b.m);

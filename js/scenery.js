@@ -3,7 +3,14 @@ const BALL = new THREE.SphereGeometry(1, 12, 8),
   CONE = new THREE.ConeGeometry(1, 1, 8),
   TUBE = new THREE.CylinderGeometry(1, 1, 1, 12),
   PYRAMID = new THREE.ConeGeometry(1, 1, 4);
-function tools(scene, solid, rnd) {
+function tools(scene, solid, rnd, solids) {
+  // an invisible block that stops both players and bullets
+  const block = (x, z, w, d, h) => {
+    solids.push({ x, z, w: w / 2, d: d / 2, h });
+    const m = box(scene, w, h, d, 0, x, h / 2, z);
+    m.visible = false;
+    m.userData.blocks = true;
+  };
   const deco = (w, h, d, c, x, y, z, glow) => box(scene, w, h, d, c, x, y, z, glow);
   const shape = (geo, c, x, y, z, sx, sy, sz = sx, glow) => {
     const m = new THREE.Mesh(geo, mat(c, glow));
@@ -25,7 +32,7 @@ function tools(scene, solid, rnd) {
     solid(x, z, r * 1.6, r * 1.6, h, c).visible = false;
     shape(TUBE, c, x, h / 2, z, r, h);
   };
-  return { scene, solid, deco, shape, scatter, flat, column, rnd };
+  return { block, scene, solid, deco, shape, scatter, flat, column, rnd };
 }
 
 const SCENERY = {
@@ -267,10 +274,11 @@ const SCENERY = {
       14,
     );
   },
-  Warehouse({ solid, deco, shape, flat }) {
+  Warehouse({ block, solid, deco, shape, flat }) {
     for (const x of [-22, -11, 11, 22])
       for (const z of [-20, -4, 12]) {
         solid(x, z, 2.4, 10, 1, 0x2d4f8a);
+        block(x, z, 2.6, 10.2, 6);
         for (const y of [2.4, 4.4]) deco(2.6, 0.2, 10.2, 0xe08a1e, x, y, z);
         for (const s of [-4.9, 4.9]) deco(2.6, 6, 0.2, 0x2d4f8a, x, 3, z + s);
         for (let i = -3; i <= 3; i += 2)

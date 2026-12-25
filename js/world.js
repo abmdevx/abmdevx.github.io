@@ -83,7 +83,7 @@ function buildMap(name) {
     solid(0, side, SIZE * 2 + 1, 1, 6, MAPS[name][2]);
     solid(side, 0, 1, SIZE * 2 + 1, 6, MAPS[name][2]);
   }
-  SCENERY[name](tools(scene, solid, rnd));
+  SCENERY[name](tools(scene, solid, rnd, solids));
   if (name === 'Arena') map.radius = 25;
   for (const [x, z] of [
     [-22, -22],
@@ -97,6 +97,10 @@ function buildMap(name) {
     box(scene, 0.7, 0.7, 0.7, light, x, 6, z, true);
   }
   scene.updateMatrixWorld(true);
+  // taken before any enemy is added, so this is scenery only
+  map.cover = scene.children.filter(
+    (m) => m.isMesh && (m.visible || m.userData.blocks) && m.scale.x >= 0.1,
+  );
   return map;
 }
 function blocked(map, x, z, r, y) {
