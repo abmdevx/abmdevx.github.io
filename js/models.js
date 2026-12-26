@@ -91,7 +91,7 @@ const Models = (() => {
   function viewModel(index, prof){
     const root = new THREE.Group(), g = gun(index);
     root.add(g.group);
-    const skin = SKINS[prof.skin], sleeve = SHIRTS[prof.shirt];
+    const skin = prof.gloves ? parseInt(prof.gear.slice(1),16) : SKINS[prof.skin], sleeve = parseInt(prof.shirt.slice(1),16);
     arm(root, new THREE.Vector3(.2,-.36,.5), new THREE.Vector3(.035,-.12,.08), skin, sleeve);
     if (g.support !== null) arm(root, new THREE.Vector3(-.42,-.36,.3), new THREE.Vector3(-.045,-.075,g.support), skin, sleeve);
     else arm(root, new THREE.Vector3(-.34,-.4,.4), new THREE.Vector3(-.04,-.15,.07), skin, sleeve);
@@ -99,22 +99,48 @@ const Models = (() => {
   }
 
   /* Full body, used for other players, third-person view, enemies and the menu preview. */
-  function person(skin, shirt, pants, hat, scale=1){
+  function person(skin, shirt, pants, hat, scale=1, look={}){
+    const hatC = look.hatC, shoes = look.shoes ?? 0x1a1a1e, gear = look.gear ?? 0x2c2f36, hands = look.gloves ? gear : skin;
     const root = new THREE.Group(), body = group(root,0,0,0); body.scale.setScalar(scale);
-    const legs = [-.15,.15].map(x => { const l = group(body,x,.8,0); box(l,.22,.72,.25, 0,-.36,0, pants); box(l,.24,.12,.34, 0,-.74,-.04, 0x1a1a1e); return l; });
+    const legs = [-.15,.15].map(x => { const l = group(body,x,.8,0); box(l,.22,.72,.25, 0,-.36,0, pants); box(l,.24,.12,.34, 0,-.74,-.04, shoes); return l; });
     box(body,.56,.62,.32, 0,1.13,0, shirt); box(body,.58,.08,.34, 0,.84,0, 0x17171b);
     const head = group(body,0,1.62,0);
     box(head,.34,.34,.34, 0,0,0, skin);
     box(head,.06,.06,.02, -.08,.03,-.175, 0x111111); box(head,.06,.06,.02, .08,.03,-.175, 0x111111);
-    if (hat === 'Cap'){ box(head,.37,.11,.37, 0,.2,0, 0xc0392b); box(head,.3,.04,.18, 0,.16,-.25, 0xc0392b); }
-    if (hat === 'Helmet'){ box(head,.42,.2,.42, 0,.17,0, 0x4d5b3a); box(head,.46,.05,.46, 0,.08,0, 0x3b472c); }
-    if (hat === 'Beanie'){ box(head,.37,.16,.37, 0,.22,0, 0x2aa7c9); box(head,.1,.1,.1, 0,.35,0, 0xffffff); }
-    if (hat === 'Crown'){ box(head,.38,.09,.38, 0,.2,0, 0xffc812); for (const x of [-.15,0,.15]) box(head,.07,.12,.07, x,.29,-.15, 0xffc812); }
-    if (hat === 'Mask'){ box(head,.36,.15,.36, 0,-.09,0, 0x17171b); box(head,.36,.08,.36, 0,.15,0, 0x17171b); }
-    const arms = [-.37,.37].map(x => { const a = group(body,x,1.38,0); box(a,.17,.34,.2, 0,-.13,0, shirt); box(a,.14,.34,.16, 0,-.46,0, skin); return a; });
+    const cap = hatC ?? 0xc0392b;
+    if (hat === 'Cap' || hat === 'Backward cap'){ box(head,.37,.11,.37, 0,.2,0, cap); box(head,.3,.04,.18, 0,.16,hat === 'Cap' ? -.25 : .25, cap); }
+    if (hat === 'Helmet'){ box(head,.42,.2,.42, 0,.17,0, hatC ?? 0x4d5b3a); box(head,.46,.05,.46, 0,.08,0, hatC ?? 0x3b472c); }
+    if (hat === 'Beanie'){ box(head,.37,.16,.37, 0,.22,0, hatC ?? 0x2aa7c9); box(head,.1,.1,.1, 0,.35,0, 0xffffff); }
+    if (hat === 'Crown'){ const gold = hatC ?? 0xffc812; box(head,.38,.09,.38, 0,.2,0, gold); for (const x of [-.15,0,.15]) box(head,.07,.12,.07, x,.29,-.15, gold); }
+    if (hat === 'Mask'){ box(head,.36,.15,.36, 0,-.09,0, hatC ?? 0x17171b); box(head,.36,.08,.36, 0,.15,0, hatC ?? 0x17171b); }
+    if (hat === 'Cowboy'){ box(head,.66,.04,.6, 0,.17,0, cap); box(head,.32,.18,.32, 0,.27,0, cap); box(head,.34,.04,.34, 0,.21,0, 0x17171b); }
+    if (hat === 'Hood'){ box(head,.42,.08,.42, 0,.2,.01, cap); box(head,.42,.4,.08, 0,0,.2, cap); for (const x of [-.2,.2]) box(head,.05,.4,.4, x,0,.01, cap); }
+    if (hat === 'Bandana'){ box(head,.36,.09,.36, 0,.13,0, cap); box(head,.08,.16,.05, .08,.06,.2, cap); }
+    // hair: the top is hidden under anything that covers the head
+    const hairC = look.hairC ?? 0x3b2417, open = hat === 'None' || hat === 'Bandana' || hat === 'Mask';
+    if (look.hair && look.hair !== 'None'){
+      if (look.hair !== 'Mohawk') box(head,.36,look.hair === 'Long' ? .42 : .2,.06, 0,look.hair === 'Long' ? -.05 : .05,.18, hairC);
+      if (open && look.hair !== 'Mohawk') box(head,.36,.07,.36, 0,.2,0, hairC);
+      if (open && look.hair === 'Spiky') for (const x of [-.11,0,.11]) for (const z of [-.08,.08]) box(head,.07,.1,.07, x,.27,z, hairC);
+      if (open && look.hair === 'Mohawk') box(head,.07,.15,.36, 0,.24,0, hairC);
+      if (look.hair === 'Long') for (const x of [-.19,.19]) box(head,.04,.34,.2, x,-.02,.08, hairC);
+    }
+    if (look.face === 'Beard'){ box(head,.3,.13,.05, 0,-.12,-.175, hairC); }
+    if (look.face === 'Moustache' || look.face === 'Beard') box(head,.18,.04,.04, 0,-.05,-.19, hairC);
+    if (look.face === 'Glasses' || look.face === 'Shades'){
+      for (const x of [-.08,.08]) box(head,.11,.08,.02, x,.03,-.19, look.face === 'Shades' ? 0x050505 : 0x9fdcff);
+      box(head,.36,.02,.02, 0,.07,-.19, 0x222222);
+    }
+    if (look.vest){ box(body,.6,.4,.36, 0,1.16,0, gear); for (const x of [-.16,0,.16]) box(body,.11,.12,.04, x,1.04,-.19, 0x17171b); }
+    if (look.pack){ box(body,.4,.46,.18, 0,1.18,.26, gear); box(body,.28,.18,.06, 0,1.06,.37, 0x17171b); }
+    const arms = [-.37,.37].map(x => { const a = group(body,x,1.38,0); box(a,.17,.34,.2, 0,-.13,0, shirt); box(a,.14,.34,.16, 0,-.46,0, skin); if (look.gloves) box(a,.16,.13,.18, 0,-.59,0, hands); return a; });
     return {root, body, legs, arms, head, gun:null, gunIndex:-1, phase:0};
   }
-  function fromProfile(p){ return person(SKINS[p.skin], SHIRTS[p.shirt], PANTS[p.pants], HATS[p.hat]); }
+  function fromProfile(p){
+    const n = hex => parseInt(hex.slice(1),16);
+    return person(SKINS[p.skin], n(p.shirt), n(p.pants), HATS[p.hat], 1, {hatC:n(p.hatC), hairC:n(p.hairC), shoes:n(p.shoes), gear:n(p.gear),
+      hair:HAIRS[p.hair], face:FACES[p.face], vest:p.vest, pack:p.pack, gloves:p.gloves});
+  }
   function holdGun(f, index){
     if (f.gunIndex === index) return;
     if (f.gun) f.body.remove(f.gun.group);

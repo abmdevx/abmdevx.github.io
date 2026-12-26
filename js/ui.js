@@ -1,14 +1,24 @@
 'use strict';
 /* Menu, character preview and the on-screen information. */
 const $ = id => document.getElementById(id);
-let profile = {name:'Player', skin:1, shirt:1, pants:0, hat:2};
+const DEFAULT_LOOK = {name:'Player', skin:3, hat:2, hair:1, face:0, vest:0, pack:0, gloves:0,
+  hatC:'#4d5b3a', hairC:'#3b2417', shirt:'#2e6fd8', pants:'#1d2f4f', shoes:'#1a1a1e', gear:'#2c2f36'};
+let profile = {...DEFAULT_LOOK};
 let settings = {map:'dungeon', mode:'coop', level:'medium', quality:'fast', sens:1};
 function store(){ try { localStorage.setItem('dungeonStrike', JSON.stringify({profile,settings})); } catch(e) {} }
 try { const d = JSON.parse(localStorage.getItem('dungeonStrike')); if (d){ Object.assign(profile,d.profile); Object.assign(settings,d.settings); } } catch(e) {}
 function cleanProfile(p){
   p = p || {};
-  const pick = (v,l) => Number.isInteger(v) && v >= 0 && v < l.length ? v : 0;
-  return {name:String(p.name || 'Player').slice(0,12), skin:pick(p.skin,SKINS), shirt:pick(p.shirt,SHIRTS), pants:pick(p.pants,PANTS), hat:pick(p.hat,HATS)};
+  const out = {name:String(p.name || 'Player').slice(0,12)};
+  const pick = (key, list) => { out[key] = Number.isInteger(p[key]) && p[key] >= 0 && p[key] < list.length ? p[key] : DEFAULT_LOOK[key]; };
+  pick('skin',SKINS); pick('hat',HATS); pick('hair',HAIRS); pick('face',FACES); pick('vest',OFF_ON); pick('pack',OFF_ON); pick('gloves',OFF_ON);
+  // older saves stored shirt and pants as a number in a fixed list
+  const old = {shirt:['#c0392b','#2e6fd8','#1f8a5f','#d9a21b','#7d4bc4','#dfe3ea','#23252e'], pants:['#1d2f4f','#2c2f36','#5c4b3a','#3b5234','#56307a','#8a9099']};
+  for (const key of ['hatC','hairC','shirt','pants','shoes','gear']){
+    const v = old[key] && Number.isInteger(p[key]) ? old[key][p[key]] : p[key];
+    out[key] = /^#[0-9a-f]{6}$/i.test(v) ? v : DEFAULT_LOOK[key];
+  }
+  return out;
 }
 profile = cleanProfile(profile);
 
@@ -27,11 +37,56 @@ const UI = (() => {
     mark();
   }
   const colors = list => list.map((c,i) => ({value:i, label:'#' + c.toString(16).padStart(6,'0')}));
+  /* The character editor: four tabs, outfit presets, swatches and a colour picker. */
+  const SWATCHES = ['#c0392b','#e67e22','#d9a21b','#1f8a5f','#2e6fd8','#1d2f4f','#7d4bc4','#dfe3ea','#5c4b3a','#3b5234','#23252e'];
+  const PRESETS = {
+    Soldier:{hat:2, hatC:'#4d5b3a', shirt:'#3b5234', pants:'#5c4b3a', shoes:'#2b2118', gear:'#2f3b24', vest:1, pack:1, gloves:1, face:0, hair:1},
+    Ninja:{hat:5, hatC:'#15151a', shirt:'#1b1b22', pants:'#15151a', shoes:'#0d0d10', gear:'#8c1c24', vest:1, pack:0, gloves:1, face:0, hair:0},
+    Ranger:{hat:9, hatC:'#b5522b', shirt:'#c9a66b', pants:'#7a5c3a', shoes:'#4a3220', gear:'#6b4a2c', vest:0, pack:1, gloves:0, face:4, hair:3},
+    Cowboy:{hat:7, hatC:'#6b4526', shirt:'#a8352c', pants:'#2d4a73', shoes:'#4a2c18', gear:'#3b2417', vest:1, pack:0, gloves:0, face:2, hair:1}
+  };
+  const TABS = {
+    Body:[['Skin','skin','skin'], ['Hair style','hair',HAIRS], ['Hair colour','hairC','color'], ['Face','face',FACES]],
+    Head:[['Headwear','hat',HATS], ['Headwear colour','hatC','color']],
+    Clothes:[['Shirt','shirt','color'], ['Pants','pants','color'], ['Shoes','shoes','color']],
+    Gear:[['Tactical vest','vest',OFF_ON], ['Backpack','pack',OFF_ON], ['Gloves','gloves',OFF_ON], ['Gear colour','gear','color']]
+  };
+  let tab = 'Head';
+  const darker = hex => '#' + [1,3,5].map(i => Math.round(parseInt(hex.slice(i,i+2),16)*.6).toString(16).padStart(2,'0')).join('');
+  function wardrobe(changed){
+    const box = $('wardrobe');
+    const el = (tag, parent, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; parent.appendChild(e); return e; };
+    const set = values => { Object.assign(profile, values); store(); changed(); draw(); };
+    function draw(){
+      box.replaceChildren();
+      const presets = el('div',box,'row');
+      for (const name in PRESETS) el('button',presets,'',name).onclick = () => set(PRESETS[name]);
+      const tools = el('div',box,'row');
+      el('button',tools,'','Randomize').onclick = () => {
+        const any = list => Math.random()*list.length|0, col = () => SWATCHES[any(SWATCHES)];
+        set({skin:any(SKINS), hat:any(HATS), hair:any(HAIRS), face:any(FACES), vest:any(OFF_ON), pack:any(OFF_ON), gloves:any(OFF_ON),
+          hatC:col(), hairC:col(), shirt:col(), pants:col(), shoes:col(), gear:col()});
+      };
+      el('button',tools,'','Match colours').onclick = () => set({hatC:darker(profile.shirt), gear:darker(profile.pants), shoes:darker(darker(profile.pants))});
+      el('button',tools,'','Reset').onclick = () => set({...DEFAULT_LOOK, name:profile.name});
+      const tabs = el('div',box,'row tabs');
+      for (const name in TABS) el('button',tabs, name === tab ? 'on' : '', name).onclick = () => { tab = name; draw(); };
+      window.previewFocus = tab === 'Head' ? 'head' : 'body';
+      for (const [label,key,type] of TABS[tab]){
+        el('label',box,'',label);
+        const row = el('div',box,'row');
+        if (type === 'color'){
+          for (const hex of SWATCHES){ const s = el('div',row, profile[key] === hex ? 'sw on' : 'sw'); s.style.background = hex; s.onclick = () => set({[key]:hex}); }
+          const pick = el('input',row,'picker'); pick.type = 'color'; pick.value = profile[key]; pick.title = 'Pick any colour';
+          pick.oninput = () => { profile[key] = pick.value; store(); changed(); };
+        } else if (type === 'skin') SKINS.forEach((hex,i) => { const s = el('div',row, profile.skin === i ? 'sw on' : 'sw'); s.style.background = '#' + hex.toString(16).padStart(6,'0'); s.onclick = () => set({skin:i}); });
+        else type.forEach((text,i) => el('button',row, profile[key] === i ? 'on' : '', text).onclick = () => set({[key]:i}));
+      }
+    }
+    draw();
+  }
   function setup(rebuildPreview, applyQuality){
-    choices('skin', colors(SKINS), () => profile, 'skin', true, rebuildPreview);
-    choices('shirt', colors(SHIRTS), () => profile, 'shirt', true, rebuildPreview);
-    choices('pants', colors(PANTS), () => profile, 'pants', true, rebuildPreview);
-    choices('hat', HATS.map((h,i) => ({value:i, label:h})), () => profile, 'hat', false, rebuildPreview);
+    wardrobe(rebuildPreview);
     choices('maps', Object.keys(MAPS).map(k => ({value:k, label:MAPS[k].name})), () => settings, 'map', false, () => showMap(settings.map));
     choices('modes', [{value:'coop',label:'Co-op waves'},{value:'pvp',label:'Deathmatch (online)'}], () => settings, 'mode');
     choices('level', Object.keys(LEVELS).map(k => ({value:k, label:LEVELS[k].name})), () => settings, 'level');

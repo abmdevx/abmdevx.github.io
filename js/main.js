@@ -192,7 +192,7 @@ function render(dt, now){
   if (view === 'first' && alive && !(m.gun === 3 && m.ads > .8) && !(m.gun === 4 && m.ads > .2) && !(m.gun === 5 && m.cool > .4)) drawViewModel(m, now);
 }
 function drawViewModel(m, now){
-  const key = m.gun + ':' + profile.skin + ':' + profile.shirt;
+  const key = m.gun + ':' + JSON.stringify(profile);
   if (key !== vmKey){
     if (vm) vmHolder.remove(vm.root);
     vm = Models.viewModel(m.gun, profile); vmKey = key; vmHolder.add(vm.root);
@@ -219,6 +219,11 @@ function drawViewModel(m, now){
   renderer.render(vmScene, vmCamera);
 }
 /* Home screen: the camera circles a map, and the map changes every few seconds. */
+let pvAngle = 0, pvHold = 0, pvZoom = 0, pvDrag = null;
+$('preview').style.cursor = 'grab'; $('preview').style.touchAction = 'none';
+$('preview').onpointerdown = e => { pvDrag = e.clientX; $('preview').setPointerCapture(e.pointerId); };
+$('preview').onpointermove = e => { if (pvDrag === null) return; pvAngle += (e.clientX - pvDrag)*.012; pvDrag = e.clientX; pvHold = performance.now() + 3000; };
+$('preview').onpointerup = $('preview').onpointercancel = () => { pvDrag = null; };
 let menuScreen = 'home', menuT = 0, pvSize = '', swapTimer = 0;
 const choosingMap = () => menuScreen === 'setup' || menuScreen === 'multi';
 function showMap(key){
@@ -256,7 +261,13 @@ function drawMenu(dt, now){
     pvRenderer.setSize(el.clientWidth, el.clientHeight, false);
     pvCam.aspect = el.clientWidth/el.clientHeight; pvCam.updateProjectionMatrix();
   }
-  pvFig.root.rotation.y = (now/1400) % (Math.PI*2); pvRenderer.render(pvScene, pvCam);
+  if (now > pvHold) pvAngle = (pvAngle + dt*.7) % (Math.PI*2);
+  pvFig.root.rotation.y = pvAngle;
+  // move in close while the headwear is being chosen
+  const near = window.previewFocus === 'head' && menuScreen === 'home';
+  pvZoom += ((near ? 1 : 0) - pvZoom)*Math.min(1, dt*6);
+  pvCam.position.set(0, 1.25 + .45*pvZoom, -3.6 + 1.5*pvZoom); pvCam.lookAt(0, 1 + .55*pvZoom, 0);
+  pvRenderer.render(pvScene, pvCam);
 }
 function frame(now){
   const dt = advance(now);

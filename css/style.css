@@ -91,3 +91,10 @@ button.red{background:#d63d22;border-color:#ff6a4d}
   linear-gradient(#5dff8a,#5dff8a) 50% calc(50% + 12vh)/5vh 2px no-repeat,
   linear-gradient(#5dff8a,#5dff8a) 50% calc(50% + 17vh)/3vh 2px no-repeat,
   radial-gradient(circle at center,#0000 0,#0000 30vh,#5dff8a 30.2vh,#5dff8a 30.7vh,#0007 31vh)}
+
+/* character editor */
+#wardrobe .row{flex-wrap:wrap;gap:6px;margin-top:6px}
+#wardrobe button{padding:6px 10px;font-size:13px}
+#wardrobe .tabs{margin-top:12px;border-bottom:1px solid #33384f;padding-bottom:8px}
+#wardrobe .sw.on{outline:2px solid #fff;outline-offset:1px}
+#wardrobe .picker{width:38px;height:30px;padding:0;border:0;background:none;cursor:pointer}

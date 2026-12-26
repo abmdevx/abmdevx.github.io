@@ -20,10 +20,13 @@ const ENEMIES = {
 
 const MAX_GRENADES = 20, GRENADE_DROP = 3;
 
-const SKINS = [0xffdbb5,0xe8b48a,0xc68642,0x8d5524,0x5a3825];
+const SKINS = [0xffe4cc,0xffdbb5,0xf1c29a,0xe8b48a,0xc68642,0xa86b3c,0x8d5524,0x5a3825];
 const SHIRTS = [0xc0392b,0x2e6fd8,0x1f8a5f,0xd9a21b,0x7d4bc4,0xdfe3ea,0x23252e];
 const PANTS = [0x1d2f4f,0x2c2f36,0x5c4b3a,0x3b5234,0x56307a,0x8a9099];
-const HATS = ['None','Cap','Helmet','Beanie','Crown','Mask'];
+const HATS = ['None','Cap','Helmet','Beanie','Crown','Mask','Backward cap','Cowboy','Hood','Bandana'];
+const HAIRS = ['None','Short','Spiky','Long','Mohawk'];
+const FACES = ['None','Beard','Moustache','Glasses','Shades'];
+const OFF_ON = ['Off','On'];
 
 /* Maps are drawn with letters:  # wall   c crate   p pillar   t wall with torch
    T tree    r rock   g tomb   R storage rack   K container   B tower   L lava block
