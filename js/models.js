@@ -59,13 +59,19 @@ const Models = (() => {
       box(g,.05,.13,.075, 0,-.11,.11, dark,true).rotation.x = .3;
       mag = box(g,.05,.11,.11, 0,-.09,-.1, dark,true);
       muzzle = new THREE.Vector3(0,.012,-.96); support = -.34;
-    } else { // rocket launcher
+    } else if (index === 4){ // rocket launcher
       tube(g,.085,.95, 0,.02,-.2, green); tube(g,.11,.1, 0,.02,-.68, dark); tube(g,.105,.12, 0,.02,.3, dark);
       tube(g,.06,.05, 0,.02,-.72, 0xc0392b);
       box(g,.05,.15,.08, 0,-.12,.02, dark,true).rotation.x = .25;
       box(g,.05,.12,.07, 0,-.11,-.3, dark,true);
       mag = box(g,.03,.06,.1, -.1,.09,-.1, 0xffc857);
       muzzle = new THREE.Vector3(0,.02,-.76); support = -.3;
+    } else { // grenade
+      box(g,.11,.13,.11, 0,0,-.06, green,true);
+      box(g,.12,.025,.12, 0,0,-.06, dark,true);
+      box(g,.05,.05,.05, 0,.09,-.06, steel,true);
+      mag = box(g,.07,.015,.02, .03,.12,-.06, 0xffc857);
+      muzzle = new THREE.Vector3(0,.02,-.15);
     }
     return {group:g, muzzle, mag, magY:mag.position.y, slide, support};
   }

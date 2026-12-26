@@ -188,7 +188,7 @@ function render(dt, now){
 
   renderer.clear();
   renderer.render(World.scene, camera);
-  if (view === 'first' && alive && !(m.gun === 3 && m.ads > .8) && !(m.gun === 4 && m.ads > .2)) drawViewModel(m, now);
+  if (view === 'first' && alive && !(m.gun === 3 && m.ads > .8) && !(m.gun === 4 && m.ads > .2) && !(m.gun === 5 && m.cool > .4)) drawViewModel(m, now);
 }
 function drawViewModel(m, now){
   const key = m.gun + ':' + profile.skin + ':' + profile.shirt;
@@ -198,9 +198,9 @@ function drawViewModel(m, now){
     flash.position.copy(vm.muzzle); flashLight.position.copy(vm.muzzle); vm.root.add(flash, flashLight);
   }
   const g = GUNS[m.gun], aim = m.ads, hip = 1-aim;
-  const sight = [-.075,-.11,-.09,-.12,-.1][m.gun];
+  const sight = [-.075,-.11,-.09,-.12,-.1,-.11][m.gun];
   // where each gun sits when not aiming: [right, down, forward]
-  const rest = [[.15,-.115,-.62],[.19,-.17,-.56],[.19,-.17,-.56],[.19,-.17,-.56],[.22,-.2,-.6]][m.gun];
+  const rest = [[.15,-.115,-.62],[.19,-.17,-.56],[.19,-.17,-.56],[.19,-.17,-.56],[.22,-.2,-.6],[.19,-.15,-.5]][m.gun];
   const rl = m.reload > 0 ? Math.sin(Math.PI*(1 - m.reload/g.reload)) : 0;
   const sw = Math.max(0, m.switching)/.3;
   vmHolder.position.set(

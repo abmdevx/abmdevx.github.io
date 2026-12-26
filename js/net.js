@@ -14,7 +14,7 @@ const Net = (() => {
     return {t:'snap', w:G.wave, o:G.over, wn:G.winner,
       p:[...G.players.values()].map(p => ({i:p.id, f:p.prof, x:r(p.x), y:r(p.y), z:r(p.z), a:r(p.yaw), b:r(p.pitch), g:p.gun, hp:Math.ceil(p.hp), al:p.alive, s:p.score, d:p.deaths, r:r(p.respawn)})),
       e:[...G.enemies.values()].map(e => [e.id, e.type, r(e.x), r(e.z), r(e.yaw), Math.ceil(e.hp), e.max]),
-      k:[...G.pickups.values()].map(k => [k.id, r(k.x), r(k.z)])};
+      k:[...G.pickups.values()].map(k => [k.id, r(k.x), r(k.z), k.kind])};
   }
   function applySnapshot(n){
     G.wave = n.w; G.over = n.o; G.winner = n.wn;
@@ -34,7 +34,7 @@ const Net = (() => {
     }
     for (const id of [...G.enemies.keys()]) if (!alive.has(id)) removeEnemy(id);
     const kits = new Set();
-    for (const [id,x,z] of n.k){ kits.add(id); if (!G.pickups.has(id)) setPickup(id,x,z); }
+    for (const [id,x,z,kind] of n.k){ kits.add(id); if (!G.pickups.has(id)) setPickup(id,x,z,kind); }
     for (const id of [...G.pickups.keys()]) if (!kits.has(id)) removePickup(id);
   }
 

@@ -7,7 +7,8 @@ const GUNS = [
   {name:'RIFLE',   dmg:19, rate:.095,mag:30, reload:1.7, spread:.018, pellets:1, auto:true,  kick:.012, range:90, fov:52},
   {name:'SHOTGUN', dmg:13, rate:.85, mag:6,  reload:2.0, spread:.07,  pellets:8, auto:true,  kick:.06,  range:30, fov:62},
   {name:'SNIPER',  dmg:120,rate:1.2, mag:5,  reload:2.3, spread:.03,  pellets:1, auto:false, kick:.07,  range:150,fov:22},
-  {name:'ROCKET',  dmg:110,rate:1.0, mag:2,  reload:2.4, spread:0,    pellets:1, auto:false, kick:.08,  range:100,fov:60, rocket:true, blast:4.5}
+  {name:'ROCKET',  dmg:110,rate:1.0, mag:2,  reload:2.4, spread:0,    pellets:1, auto:false, kick:.08,  range:100,fov:60, rocket:true, blast:4.5},
+  {name:'GRENADE', dmg:130, rate:.9,  mag:10, reload:0,   spread:0,    pellets:1, auto:false, kick:.02,  range:60, fov:70, grenade:true, blast:5}
 ];
 
 const ENEMIES = {
@@ -16,6 +17,8 @@ const ENEMIES = {
   gunner:{hp:70,  speed:2.2, dmg:9,  h:1.8, r:.42, scale:1,   skin:0x8b7bb8, shirt:0x2d2552, pants:0x17132b, pts:25, ranged:true},
   brute: {hp:450, speed:1.8, dmg:28, h:2.7, r:.7,  scale:1.5, skin:0x9b4650, shirt:0x2b1518, pants:0x17100f, pts:80}
 };
+
+const MAX_GRENADES = 20, GRENADE_DROP = 3;
 
 const SKINS = [0xffdbb5,0xe8b48a,0xc68642,0x8d5524,0x5a3825];
 const SHIRTS = [0xc0392b,0x2e6fd8,0x1f8a5f,0xd9a21b,0x7d4bc4,0xdfe3ea,0x23252e];

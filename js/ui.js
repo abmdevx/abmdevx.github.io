@@ -107,7 +107,7 @@ const UI = (() => {
     $('hpText').textContent = Math.ceil(me.hp);
     $('hpBar').style.width = me.hp + '%'; $('hpBar').style.background = me.hp > 35 ? '#35d07f' : '#ff4d4d';
     $('gunName').textContent = g.name;
-    $('ammoText').textContent = m.reload > 0 ? 'RELOADING' : m.ammo[m.gun] + ' / ' + g.mag;
+    $('ammoText').textContent = m.reload > 0 ? 'RELOADING' : g.grenade ? '\u00d7 ' + m.ammo[m.gun] : m.ammo[m.gun] + ' / ' + g.mag;
     $('slots').replaceChildren(...GUNS.map((x,i) => Object.assign(document.createElement(i === m.gun ? 'b' : 'span'), {textContent:' ' + (i+1) + ' ' + x.name + ' '})));
     $('title').textContent = G.mode === 'coop' ? 'WAVE ' + G.wave : 'FIRST TO ' + KILLS_TO_WIN + ' KILLS';
     $('room').textContent = (Net.online ? 'Room ' + Net.code + ' · ' + G.players.size + ' player(s) · ' : '') + (G.mode === 'coop' ? G.enemies.size + G.toSpawn*(Net.isHost()?1:0) + ' enemies' : '');
