@@ -67,6 +67,21 @@ const UI = (() => {
   function update(dt, fps, view){
     const m = G.me, me = G.players.get(G.myId), g = GUNS[m.gun];
     bannerT -= dt; hitT -= dt;
+    // the game-over screen opens when the match ends and closes when it restarts
+    if (me && G.over === $('over').classList.contains('hidden')){
+      $('over').classList.toggle('hidden', !G.over);
+      if (G.over){
+        input.active = false; input.keys = {}; input.fire = input.aim = false;
+        $('pause').classList.add('hidden');
+        if (document.pointerLockElement) document.exitPointerLock();
+        const coop = G.mode === 'coop', waves = Math.max(0, G.wave - 1);
+        $('oTitle').textContent = coop ? 'GAME OVER' : G.winner;
+        $('oWaves').textContent = coop ? 'Waves survived: ' + waves + ' (fell on wave ' + G.wave + ')' : '';
+        $('oScore').textContent = 'Your total score: ' + me.score;
+        $('oNote').textContent = Net.isHost() ? '' : 'Waiting for the host to play again.';
+        $('oAgain').classList.toggle('hidden', !Net.isHost());
+      } else setPaused(false);
+    }
     $('banner').style.opacity = bannerT > 0 ? Math.min(1,bannerT*2) : 0;
     $('hitmark').style.opacity = hitT > 0 ? 1 : 0;
     $('vignette').style.opacity = Math.max(0, m.hurt*1.6, me && me.hp < 30 && me.alive ? .35 : 0);
@@ -89,7 +104,7 @@ const UI = (() => {
     $('room').textContent = (Net.online ? 'Room ' + Net.code + ' · ' + G.players.size + ' player(s) · ' : '') + (G.mode === 'coop' ? G.enemies.size + G.toSpawn*(Net.isHost()?1:0) + ' enemies' : '');
     $('board').replaceChildren(...[...G.players.values()].sort((a,b) => b.score-a.score).map(p =>
       Object.assign(document.createElement('div'), {textContent:p.prof.name + '  ' + p.score, className:p.id === G.myId ? 'me' : ''})));
-    $('center').textContent = G.over ? G.winner + (Net.isHost() ? ' — press Esc to play again' : ' — waiting for host')
+    $('center').textContent = G.over ? ''
       : !me.alive ? 'You are down. Back in ' + Math.ceil(Math.max(0,me.respawn))
       : !document.pointerLockElement ? 'Click to look around with the mouse' : '';
     $('fps').textContent = Math.round(fps) + ' FPS · ' + view + ' person (V)';

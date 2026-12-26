@@ -39,6 +39,7 @@ document.addEventListener('pointerlockchange', () => { if (G && !document.pointe
 addEventListener('keydown', e => {
   if (!G) return;
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+  if (G.over) return;                 // the game-over screen uses its buttons
   if (e.code === 'Escape'){ if (!e.repeat) setPaused($('pause').classList.contains('hidden')); return; }
   input.keys[e.code] = true;
   if (e.repeat || !input.active) return;
@@ -80,6 +81,7 @@ function leaveMatch(reason){
   input.active = false;
   Net.close(); clearMatch();
   if (document.pointerLockElement) document.exitPointerLock();
+  $('over').classList.add('hidden');
   $('pause').classList.add('hidden'); $('hud').classList.add('hidden'); $('menu').classList.remove('hidden');
   UI.busy(false); UI.say(reason || '');
   menuView(menuScreen);
@@ -98,6 +100,11 @@ $('join').onclick = () => {
 };
 $('resume').onclick = () => { document.activeElement.blur(); setPaused(false); };
 $('quit').onclick = () => leaveMatch('');
+$('oHome').onclick = () => leaveMatch('');
+$('oAgain').onclick = () => {
+  if (!G || !G.over || !Net.isHost()) return;
+  document.activeElement.blur(); restart(); $('over').classList.add('hidden'); setPaused(false);
+};
 $('again').onclick = () => { if (G && G.over && Net.isHost()){ document.activeElement.blur(); restart(); setPaused(false); } };
 
 /* ---------- character preview in the menu ---------- */

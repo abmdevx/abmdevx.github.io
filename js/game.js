@@ -53,8 +53,9 @@ function applyEvent(m){
   else if (m.t === 'orb'){
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(.17,8,6), new THREE.MeshBasicMaterial({color:0xd45cff}));
     mesh.position.set(m.x,m.y,m.z); World.scene.add(mesh);
-    G.orbs.push({m:mesh, v:new V3(m.vx,m.vy,m.vz), life:5, dmg:m.d});
+    G.orbs.push({id:m.id, m:mesh, v:new V3(m.vx,m.vy,m.vz), life:5, dmg:m.d});
   }
+  else if (m.t === 'orbGone') removeOrb(m.id);
   else if (m.t === 'dead'){
     Effects.burst(m.x,m.y,m.z, 0xb3202a, 26, 4, 1.6);
     if (m.by === G.myId){ Sound.play('kill'); UI.hitmark(true); }
@@ -89,6 +90,7 @@ function hostReceive(from, m){
     if (from !== G.myId) applyEvent(s);
     Net.broadcast(s, from);
   }
+  else if (m.t === 'popOrb') Net.emit({t:'orbGone', id:num(m.id)});
   else if (m.t === 'hitE') damageEnemy(m.id, clamp(num(m.d),0,240), from);
   else if (m.t === 'hitP'){ if (G.mode === 'pvp') damagePlayer(m.id, clamp(num(m.d),0,240), from); }
   else if (m.t === 'self'){ if (G.mode === 'coop') damagePlayer(from, clamp(num(m.d),0,60), null); }
@@ -168,6 +170,27 @@ function trace(o, d, max){
   if (G.mode === 'pvp') for (const p of G.players.values()) if (p.id !== G.myId && p.alive) test(smooth(p), .38, 1.8, {player:p});
   return {t, hit, head, point:o.clone().addScaledVector(d,t)};
 }
+/* enemy bolts can be shot down */
+function orbOnRay(o, d, max){
+  let found = null, best = max;
+  for (const orb of G.orbs){
+    const v = orb.m.position.clone().sub(o), along = v.dot(d);
+    // a little wider than the bolt looks, so a moving one is fair to hit
+    if (along > 0 && along < best && v.lengthSq() - along*along < .4*.4){ found = orb; best = along; }
+  }
+  return found && {orb:found, point:o.clone().addScaledVector(d, best)};
+}
+function removeOrb(id){
+  const i = G.orbs.findIndex(o => o.id === id);
+  if (i < 0) return;
+  const at = G.orbs[i].m.position;
+  Effects.burst(at.x,at.y,at.z,0xffffff,14,3);
+  World.scene.remove(G.orbs[i].m); G.orbs.splice(i,1);
+}
+function popOrb(orb){
+  removeOrb(orb.id); UI.hitmark(false); Sound.play('hit');
+  Net.toHost({t:'popOrb', id:orb.id});       // tells everyone else in the room
+}
 function showShot(s){
   const g = GUNS[s.g], from = new V3(...s.o), p = G.players.get(s.by), mine = s.by === G.myId;
   const far = G.players.get(G.myId);
@@ -192,6 +215,7 @@ function explode(at, mine){
   const dist = me ? at.distanceTo(new V3(G.me.x,G.me.y+1,G.me.z)) : 99;
   Sound.play('boom', clamp(1-dist/45,.15,1)); if (dist < 12) G.me.shake = .35;
   if (!mine) return;
+  for (const o of [...G.orbs]) if (o.m.position.distanceTo(at) < g.blast) popOrb(o);
   const hurt = (pos,h) => { const c = new V3(pos.x,pos.y+h*.5,pos.z), d = c.distanceTo(at);
     return d < g.blast && World.sees(at.clone().setY(Math.max(at.y,.3)), c) ? Math.round(g.dmg*(1-d/g.blast*.6)) : 0; };
   for (const e of [...G.enemies.values()]){ const d = hurt(where(e), ENEMIES[e.type].h); if (d){ Net.toHost({t:'hitE', id:e.id, d}); UI.hitmark(false); } }
@@ -205,7 +229,8 @@ function fire(camPos){
   const eye = new V3(m.x, m.y+EYE, m.z), look = lookDir(m.yaw, m.pitch);
   // in third person, find what the crosshair points at, then shoot from the body toward it
   if (camPos && camPos.distanceTo(eye) > .3){
-    const aim = trace(camPos, look, g.range + 6).point;
+    const seen = trace(camPos, look, g.range + 6), bolt = orbOnRay(camPos, look, seen.t);
+    const aim = bolt ? bolt.point : seen.point;
     look.copy(aim).sub(eye).normalize();
   }
   const right = new V3(Math.cos(m.yaw), 0, -Math.sin(m.yaw));
@@ -215,6 +240,12 @@ function fire(camPos){
   for (let i=0;i<g.pellets;i++){
     const d = look.clone().add(new V3(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(spread)).normalize();
     const r = trace(eye, d, g.range);
+    const bolt = !g.rocket && orbOnRay(eye, d, r.t);
+    if (bolt){                                 // the bullet stops at the bolt it destroys
+      ends.push(bolt.point.toArray().map(v => +v.toFixed(2)));
+      popOrb(bolt.orb);
+      continue;
+    }
     ends.push([+r.point.x.toFixed(2), +r.point.y.toFixed(2), +r.point.z.toFixed(2)]);
     if (g.rocket) continue;
     if (r.hit){
@@ -340,7 +371,8 @@ function updateHost(dt){
       if (sight && e.cool <= 0){
         e.cool = 1.9*level().delay;
         const from = new V3(e.x, 1.3, e.z), v = new V3(tgt.x, tgt.y+1.1, tgt.z).sub(from).normalize().multiplyScalar(11);
-        Net.emit({t:'orb', x:from.x, y:from.y, z:from.z, vx:v.x, vy:v.y, vz:v.z, d:Math.round(t.dmg*level().dmg)});
+        G.orbId = (G.orbId || 0) + 1;
+        Net.emit({t:'orb', id:G.orbId, x:from.x, y:from.y, z:from.z, vx:v.x, vy:v.y, vz:v.z, d:Math.round(t.dmg*level().dmg)});
       }
     } else if (dist < t.r+.85 && Math.abs(tgt.y-e.y) < 1.4 && e.cool <= 0){ e.cool = level().delay; damagePlayer(tgt.id, t.dmg*level().dmg, null); }
   }
