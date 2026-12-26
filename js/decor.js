@@ -2,17 +2,31 @@
 /* Scenery that gives each map its own place. Everything here is flat on the floor, high
    overhead, flush on a block or outside the walls, so it never gets in the way of a bullet. */
 const Decor = (() => {
-  let group;
-  const BOX = () => new THREE.BoxGeometry(1,1,1), CONE = n => new THREE.ConeGeometry(1,1,n),
-    BALL = () => new THREE.SphereGeometry(1,10,8), RING = r => new THREE.RingGeometry(r-.25, r, 48);
+  let group, batches;
+  const shapes = {}, shape = (id, make) => shapes[id] || (shapes[id] = make());
+  const BOX = () => shape('box', () => new THREE.BoxGeometry(1,1,1)),
+    CONE = n => shape('cone'+n, () => new THREE.ConeGeometry(1,1,n)),
+    BALL = () => shape('ball', () => new THREE.SphereGeometry(1,10,8)),
+    RING = r => shape('ring'+r, () => new THREE.RingGeometry(r-.25, r, 48)),
+    TORUS = () => shape('torus', () => new THREE.TorusGeometry(1.3,.12,8,24));
+  /* pieces with the same shape and colour are collected and drawn together */
+  function flush(){
+    for (const {geo, color, glow, fog, items} of batches.values()){
+      const Mat = glow ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial;
+      const mesh = new THREE.InstancedMesh(geo, new Mat({color, fog, side:THREE.DoubleSide}), items.length);
+      items.forEach((item,i) => { item.updateMatrix(); mesh.setMatrixAt(i, item.matrix); });
+      mesh.frustumCulled = false; group.add(mesh);
+    }
+  }
   function add(geo, color, x, y, z, sx=1, sy=1, sz=1, glow=false){
-    const Mat = glow ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial;
-    const m = new THREE.Mesh(geo, new Mat({color, fog:Math.hypot(x,z) < 40, side:THREE.DoubleSide}));
-    m.position.set(x,y,z); m.scale.set(sx,sy,sz); group.add(m); return m;
+    const fog = Math.hypot(x,z) < 40, id = geo.uuid + color + glow + fog;
+    if (!batches.has(id)) batches.set(id, {geo, color, glow, fog, items:[]});
+    const item = new THREE.Object3D();
+    item.position.set(x,y,z); item.scale.set(sx,sy,sz); batches.get(id).items.push(item); return item;
   }
   const box = (c,x,y,z,sx,sy,sz,glow) => add(BOX(), c, x,y,z, sx,sy,sz, glow);
   function build(key, parent, rows, N){
-    group = parent;
+    group = parent; batches = new Map();
     let seed = 7 + key.length*131;
     const rnd = (a,b) => a + (b-a)*((seed = seed*16807 % 2147483647) / 2147483647);
     const half = N*CELL/2;
@@ -33,7 +47,7 @@ const Decor = (() => {
       lobby(){
         box(0x8f1d2c, 0,.015,0, 5,.02,half*2-5); box(0x8f1d2c, 0,.014,0, half*2-5,.02,5); flatRing(4.5, 0xd4af37);
         border((x,z,i,j) => { if ((i+j)%2) box(0xbfe4ff, x*.947,2.6,z*.947, i && i<N-1 ? 1.6 : .05, 2.4, j && j<N-1 ? 1.6 : .05, true); });
-        for (const [x,z] of [[0,0],[-12,-12],[12,12],[-12,12],[12,-12]]){ box(0xd4af37, x,7,z, .1,2,.1); add(new THREE.TorusGeometry(1.3,.12,8,24), 0xffe9a8, x,6,z,1,1,1,true).rotation.x = Math.PI/2; sun(0xfff6d5,.35,x,6,z); }
+        for (const [x,z] of [[0,0],[-12,-12],[12,12],[-12,12],[12,-12]]){ box(0xd4af37, x,7,z, .1,2,.1); add(TORUS(), 0xffe9a8, x,6,z,1,1,1,true).rotation.x = Math.PI/2; sun(0xfff6d5,.35,x,6,z); }
         cells('p', (x,z) => box(0xd4af37, x,4.6,z, 3,.3,3));
       },
       arena(){
@@ -92,6 +106,7 @@ const Decor = (() => {
         sun(0xbfc8ff, 4, 35,48,-60);
       }
     })[key]?.();
+    flush();
   }
   return {build};
 })();

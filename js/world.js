@@ -33,16 +33,24 @@ const World = (() => {
     if (!list.length) return;
     const mesh = new THREE.InstancedMesh(geo, mat, list.length), m = new THREE.Matrix4();
     list.forEach((p,i) => { m.makeTranslation(p[0],p[1],p[2]); mesh.setMatrixAt(i,m); });
+    mesh.frustumCulled = false;       // otherwise walls can vanish when you look away from the centre
     group.add(mesh);
   }
+  const built = new Map();
   function load(name){
     if (!MAPS[name]) name = 'dungeon';
-    if (group){ scene.remove(group); group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
+    if (group) scene.remove(group);
     key = name; map = MAPS[name]; N = map.rows.length;
-    group = new THREE.Group(); scene.add(group);
-    height = []; boxes = []; flames = []; playerSpawns = []; enemySpawns = [];
     scene.background = new THREE.Color(map.fog);
     scene.fog = new THREE.Fog(map.fog, map.near, map.far);
+    flow = null;
+    const saved = built.get(name);
+    if (saved){
+      ({group, height, boxes, flames, playerSpawns, enemySpawns} = saved);
+      scene.add(group); return;
+    }
+    group = new THREE.Group(); scene.add(group);
+    height = []; boxes = []; flames = []; playerSpawns = []; enemySpawns = [];
     group.add(new THREE.HemisphereLight(map.sky, map.ground, map.ambient));
     const sun = new THREE.DirectionalLight(0xffffff, map.sun); sun.position.set(8,20,5); group.add(sun);
 
@@ -99,6 +107,7 @@ const World = (() => {
       const l = new THREE.PointLight(0xff9040, .9, 22); l.position.set(x,3.2,z); group.add(l);
     }
     Decor.build(key, group, map.rows, N);
+    built.set(name, {group, height, boxes, flames, playerSpawns, enemySpawns});
     flow = null;
   }
 

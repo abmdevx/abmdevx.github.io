@@ -228,7 +228,7 @@ function showMap(key){
   swapTimer = setTimeout(() => {
     if (!G) World.load(key);             // never replace the map of a match that has started
     $('fade').style.opacity = 0;
-  }, 250);
+  }, 140);
 }
 /* Setting up a match shows only the chosen map. Other screens rotate through all of them. */
 function menuView(screen){
@@ -271,5 +271,9 @@ try {
 } catch(e) {}
 
 UI.setup(rebuildPreview, resize);
-World.load(settings.map); rebuildPreview(); resize();
+rebuildPreview(); resize();
+// draw every map once now, so switching between them later is instant
+camera.position.set(0, 60, 1); camera.lookAt(0,0,0);
+for (const key of Object.keys(MAPS)){ World.load(key); renderer.render(World.scene, camera); }
+World.load(settings.map);
 requestAnimationFrame(frame);

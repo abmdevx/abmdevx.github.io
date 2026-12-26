@@ -81,7 +81,7 @@ button.red{background:#d63d22;border-color:#ff6a4d}
 #shade,#fade{position:absolute;inset:0;pointer-events:none}
 #shade{background:#05060a4d;transition:background .3s}
 #shade.dark{background:#05060a99}
-#fade{background:#05060a;opacity:0;transition:opacity .25s}
+#fade{background:#05060a;opacity:0;transition:opacity .14s}
 #side,#stage{position:relative;z-index:1}
 #mapName{position:absolute;top:16px;right:20px;z-index:1;font-size:24px;font-weight:800;letter-spacing:4px;text-transform:uppercase;text-shadow:0 2px 6px #000}
 
