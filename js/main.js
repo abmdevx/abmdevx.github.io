@@ -166,7 +166,7 @@ function render(dt, now){
 
   renderer.clear();
   renderer.render(World.scene, camera);
-  if (view === 'first' && alive && !(m.gun === 3 && m.ads > .8)) drawViewModel(m, now);
+  if (view === 'first' && alive && !(m.gun === 3 && m.ads > .8) && !(m.gun === 4 && m.ads > .2)) drawViewModel(m, now);
 }
 function drawViewModel(m, now){
   const key = m.gun + ':' + profile.skin + ':' + profile.shirt;

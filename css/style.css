@@ -84,3 +84,10 @@ button.red{background:#d63d22;border-color:#ff6a4d}
 #fade{background:#05060a;opacity:0;transition:opacity .25s}
 #side,#stage{position:relative;z-index:1}
 #mapName{position:absolute;top:16px;right:20px;z-index:1;font-size:24px;font-weight:800;letter-spacing:4px;text-transform:uppercase;text-shadow:0 2px 6px #000}
+
+/* rocket launcher sight: green ring and range marks, with the surroundings still visible */
+#scope.rocket{background:
+  linear-gradient(#5dff8a,#5dff8a) 50% calc(50% + 7vh)/8vh 2px no-repeat,
+  linear-gradient(#5dff8a,#5dff8a) 50% calc(50% + 12vh)/5vh 2px no-repeat,
+  linear-gradient(#5dff8a,#5dff8a) 50% calc(50% + 17vh)/3vh 2px no-repeat,
+  radial-gradient(circle at center,#0000 0,#0000 30vh,#5dff8a 30.2vh,#5dff8a 30.7vh,#0007 31vh)}

@@ -70,7 +70,9 @@ const UI = (() => {
     $('banner').style.opacity = bannerT > 0 ? Math.min(1,bannerT*2) : 0;
     $('hitmark').style.opacity = hitT > 0 ? 1 : 0;
     $('vignette').style.opacity = Math.max(0, m.hurt*1.6, me && me.hp < 30 && me.alive ? .35 : 0);
-    const scoped = view === 'first' && m.gun === 3 && m.ads > .8;
+    // the launcher gets its own sight, shown early so its tube never covers the screen
+    const scoped = view === 'first' && ((m.gun === 3 && m.ads > .8) || (m.gun === 4 && m.ads > .2));
+    $('scope').classList.toggle('rocket', m.gun === 4);
     $('scope').style.display = scoped ? 'block' : 'none';
     $('cross').style.setProperty('--gap', (scoped ? 0 : 4 + g.spread*220*(1-m.ads*.6) + m.kick*9).toFixed(1) + 'px');
     for (const f of feedList) f.life -= dt;
