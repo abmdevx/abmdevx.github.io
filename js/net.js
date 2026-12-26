@@ -41,11 +41,26 @@ const Net = (() => {
   function makeCode(){ const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let out = ''; for (let i=0;i<5;i++) out += c[Math.random()*c.length|0]; return out; }
   function close(){ const old = s; s = null; if (old && old.peer) old.peer.destroy(); }
 
+  /* Puts the room code on the clipboard and says so on screen. */
+  function copyCode(){
+    if (!s) return;
+    const code = s.code;
+    const done = () => UI.banner('Room code ' + code + ' copied!', 4);
+    const fallback = () => {                       // for browsers that refuse the clipboard API
+      const box = document.createElement('textarea');
+      box.value = code; document.body.appendChild(box); box.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      box.remove();
+      if (ok) done(); else UI.banner('Room ' + code + ' (press C to copy)', 8);
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(code).then(done, fallback); else fallback();
+  }
   function host(mapKey, mode){
     close();
     const code = makeCode(), peer = new Peer(PREFIX+code, options());
     const me = s = {peer, host:true, conns:new Map(), code};
-    peer.on('open', () => { if (s === me){ startMatch(mapKey, mode, 'host'); UI.banner('ROOM ' + code, 6); } });
+    peer.on('open', () => { if (s === me){ startMatch(mapKey, mode, 'host'); copyCode(); } });
     peer.on('connection', conn => {
       conn.on('data', m => {
         if (s !== me || !G || !m) return;
@@ -97,5 +112,5 @@ const Net = (() => {
     if (s.host) broadcast(snapshot());
     else { const m = G.me; toHost({t:'state', x:m.x, y:m.y, z:m.z, yaw:m.yaw, pitch:m.pitch, g:m.gun}); }
   }
-  return {isHost, toHost, broadcast, emit, host, join, close, tick, get code(){ return s ? s.code : ''; }, get online(){ return !!s; }};
+  return {copyCode, isHost, toHost, broadcast, emit, host, join, close, tick, get code(){ return s ? s.code : ''; }, get online(){ return !!s; }};
 })();

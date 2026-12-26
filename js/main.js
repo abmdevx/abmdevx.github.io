@@ -46,6 +46,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyV') view = view === 'first' ? 'third' : 'first';
   if (e.code === 'KeyR') reload();
   if (e.code === 'KeyM') Sound.toggle();
+  if (e.code === 'KeyC' && Net.online && !e.repeat) Net.copyCode();
   if (e.code.startsWith('Digit')){ const n = +e.code.slice(5)-1; if (n >= 0 && n < GUNS.length) setGun(n); }
 });
 addEventListener('keyup', e => { input.keys[e.code] = false; });
