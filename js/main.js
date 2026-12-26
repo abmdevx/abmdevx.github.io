@@ -140,6 +140,21 @@ function drawFigure(o, pos, yaw, dt){
   Models.walk(f, Math.hypot(pos.x-(o.lx ?? pos.x), pos.z-(o.lz ?? pos.z)), dt);
   o.lx = pos.x; o.lz = pos.z;
 }
+/* enemies without a weapon reach for you, then raise both arms and slam them down */
+function animateMelee(e, dt){
+  if (ENEMIES[e.type].ranged) return;
+  const f = e.fig;
+  e.atk = Math.max(0, (e.atk || 0) - dt);
+  let arm = 1.1, lunge = 0;                         // arms held out while chasing
+  if (e.atk > 0){
+    const done = 1 - e.atk/ATTACK_TIME;
+    if (done < .5) arm = 1.1 + done*2*1.8;          // wind up overhead
+    else { const k = (done - .5)*2; arm = 2.9 - k*2.4; lunge = Math.sin(k*Math.PI); }
+  }
+  for (const a of f.arms) a.rotation.x = arm;
+  f.body.rotation.x = -lunge*.4;                    // lean and jump forward with the hit
+  f.body.position.z = -lunge*.35;
+}
 let camDist = 0;
 function render(dt, now){
   const m = G.me, me = G.players.get(G.myId), a = acc/STEP;
@@ -166,7 +181,7 @@ function render(dt, now){
     Models.holdGun(p.fig, mine ? m.gun : p.gun); Models.aimArms(p.fig, mine ? m.pitch : p.pitch);
     drawFigure(p, pos, pos.yaw, dt);
   }
-  for (const e of G.enemies.values()){ const pos = where(e); drawFigure(e, pos, pos.yaw, dt); }
+  for (const e of G.enemies.values()){ const pos = where(e); drawFigure(e, pos, pos.yaw, dt); animateMelee(e, dt); }
   for (const k of G.pickups.values()){ k.m.rotation.y += dt*2; k.m.position.y = .5 + Math.sin(now/250)*.1; }
   World.animate(now/1000);
   Effects.update(dt);

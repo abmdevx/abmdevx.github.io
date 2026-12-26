@@ -56,6 +56,8 @@ function applyEvent(m){
     G.orbs.push({id:m.id, m:mesh, v:new V3(m.vx,m.vy,m.vz), life:5, dmg:m.d});
   }
   else if (m.t === 'orbGone') removeOrb(m.id);
+  else if (m.t === 'swing'){ const e = G.enemies.get(m.id); if (e) e.atk = ATTACK_TIME; }
+  else if (m.t === 'claw' && m.id === G.myId) clawMarks();
   else if (m.t === 'dead'){
     Effects.burst(m.x,m.y,m.z, 0xb3202a, 26, 4, 1.6);
     if (m.by === G.myId){ Sound.play('kill'); UI.hitmark(true); }
@@ -170,6 +172,7 @@ function trace(o, d, max){
   if (G.mode === 'pvp') for (const p of G.players.values()) if (p.id !== G.myId && p.alive) test(smooth(p), .38, 1.8, {player:p});
   return {t, hit, head, point:o.clone().addScaledVector(d,t)};
 }
+const ATTACK_TIME = .6;     // arms up for the first half, slam down in the second
 /* enemy bolts can be shot down */
 function orbOnRay(o, d, max){
   let found = null, best = max;
@@ -328,7 +331,28 @@ function spawnEnemy(){
   const e = addEnemy(G.nextId++, type, x+rnd(-.5,.5), z+rnd(-.5,.5));
   e.hp = e.max = Math.round(e.max*(1+(w-1)*.08));
 }
+/* A melee hit lands a moment after the arms go up, so you see it coming and can back away. */
+function landSwings(dt){
+  for (const e of G.enemies.values()){
+    if (!(e.hitIn > 0) || (e.hitIn -= dt) > 0) continue;
+    const t = ENEMIES[e.type], p = G.players.get(e.victim);
+    if (p && p.alive && Math.hypot(p.x-e.x, p.z-e.z) < t.r+1.15 && Math.abs(p.y-e.y) < 1.4){
+      Net.emit({t:'claw', id:p.id});
+      damagePlayer(p.id, t.dmg*level().dmg, null);
+    }
+  }
+}
+/* red claw marks across the screen when an enemy strikes you */
+function clawMarks(){
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;inset:15% 25%;pointer-events:none;transform:skewX(-25deg);' +
+    'background:repeating-linear-gradient(90deg,transparent 0 9%,#e01b1bcc 10% 12%,transparent 13% 20%);' +
+    '-webkit-mask:linear-gradient(transparent,#000 30% 70%,transparent);mask:linear-gradient(transparent,#000 30% 70%,transparent)';
+  document.body.appendChild(el);
+  el.animate([{opacity:1}, {opacity:0, transform:'skewX(-25deg) translateY(6%)'}], {duration:450}).onfinish = () => el.remove();
+}
 function updateHost(dt){
+  landSwings(dt);
   for (const p of G.players.values()){
     p.safe -= dt;
     if (!p.alive && !G.over && (p.respawn -= dt) <= 0) respawn(p);
@@ -374,7 +398,7 @@ function updateHost(dt){
         G.orbId = (G.orbId || 0) + 1;
         Net.emit({t:'orb', id:G.orbId, x:from.x, y:from.y, z:from.z, vx:v.x, vy:v.y, vz:v.z, d:Math.round(t.dmg*level().dmg)});
       }
-    } else if (dist < t.r+.85 && Math.abs(tgt.y-e.y) < 1.4 && e.cool <= 0){ e.cool = level().delay; damagePlayer(tgt.id, t.dmg*level().dmg, null); }
+    } else if (dist < t.r+.85 && Math.abs(tgt.y-e.y) < 1.4 && e.cool <= 0){ e.cool = level().delay; e.hitIn = .3; e.victim = tgt.id; Net.emit({t:'swing', id:e.id}); }
   }
 }
 
