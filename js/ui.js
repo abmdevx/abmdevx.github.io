@@ -59,6 +59,12 @@ const UI = (() => {
     mini.clearRect(0,0,170,170);
     for (let j=0;j<n;j++) for (let i=0;i<n;i++){ const h = World.hAt(i,j); if (h){ mini.fillStyle = h > 2 ? '#8b90a8' : '#8a6a45'; mini.fillRect(i*s,j*s,s+.5,s+.5); } }
     const dot = (x,z,c,r) => { mini.fillStyle = c; mini.beginPath(); mini.arc(to(x),to(z),r,0,7); mini.fill(); };
+    // deathmatch supplies: green crosses for health, yellow squares for grenades
+    if (G.mode === 'pvp') for (const k of G.pickups.values()){
+      const x = to(k.x), z = to(k.z);
+      if (k.kind === 'grenade'){ mini.fillStyle = '#ffc857'; mini.fillRect(x-3.5,z-3.5,7,7); }
+      else { mini.fillStyle = '#4dff7c'; mini.fillRect(x-5,z-1.5,10,3); mini.fillRect(x-1.5,z-5,3,10); }
+    }
     for (const e of G.enemies.values()) dot(e.x,e.z,'#ff4d4d',e.type === 'brute' ? 5 : 3);
     for (const p of G.players.values()) if (p.alive && p.id !== G.myId && G.mode === 'coop') dot(p.x,p.z,'#4db8ff',3.5);
     // you: a pulsing ring, a cone showing where you look, and a bright green arrow

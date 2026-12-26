@@ -7,11 +7,13 @@ const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
 const num = (v,d=0) => Number.isFinite(v) ? v : d;
 const lookDir = (yaw,pitch) => new V3(-Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw)*Math.cos(pitch));
 
+/* deathmatch starts you with fewer grenades */
+const startAmmo = mode => GUNS.map(w => w.grenade && mode === 'pvp' ? 3 : w.mag);
 function newGame(mode, myId){
   return {mode, myId, players:new Map(), enemies:new Map(), pickups:new Map(), rockets:[], grenades:[], orbs:[],
     wave:0, toSpawn:0, spawnT:0, breakT:3, over:false, winner:'', nextId:1, sendT:0, flowT:0,
     me:{x:0,y:0,z:0, vx:0,vy:0,vz:0, px:0,py:0,pz:0, yaw:0, pitch:0, ground:true, gun:0,
-        ammo:GUNS.map(g=>g.mag), reload:0, cool:0, click:0, ads:0, kick:0, climb:0, lastPitch:0, flash:0, switching:0, hurt:0, bob:0, shake:0}};
+        ammo:startAmmo(mode), reload:0, cool:0, click:0, ads:0, kick:0, climb:0, lastPitch:0, flash:0, switching:0, hurt:0, bob:0, shake:0}};
 }
 function addPlayer(id, prof){
   const fig = Models.fromProfile(cleanProfile(prof)); World.scene.add(fig.root);
@@ -33,9 +35,11 @@ function removeEnemy(id){ const e = G.enemies.get(id); if (e){ World.scene.remov
 function setPickup(id,x,z,kind='health'){
   const m = new THREE.Group();
   const add = (w,h,d,c,y) => { const b = new THREE.Mesh(Models.BOX, Models.mat(c)); b.scale.set(w,h,d); b.position.y = y||0; m.add(b); };
-  if (kind === 'health'){ add(.5,.32,.3,0xf4f4f4); add(.3,.09,.32,0xd63031); add(.09,.28,.32,0xd63031); }
+  if (kind !== 'grenade'){ add(.5,.32,.3,0xf4f4f4); add(.3,.09,.32,0xd63031); add(.09,.28,.32,0xd63031); }
   else { add(.3,.36,.3,0x4d5b3a); add(.32,.07,.32,0x1b1d23); add(.14,.1,.14,0x8a8f99,.22); add(.2,.04,.06,0xffc857,.29); }
-  m.position.set(x,.5,z); World.scene.add(m); G.pickups.set(id,{id,x,z,kind,m,life:15});
+  m.position.set(x,.5,z); World.scene.add(m); if (kind === 'small') m.scale.setScalar(.7);
+  const life = G.mode !== 'pvp' ? 15 : kind === 'small' ? 10 : Infinity;     // deathmatch points wait to be taken
+  G.pickups.set(id,{id,x,z,kind,m,life});
 }
 function removePickup(id){ const k = G.pickups.get(id); if (k){ World.scene.remove(k.m); G.pickups.delete(id); } }
 function clearMatch(){
@@ -74,7 +78,7 @@ function applyEvent(m){
   }
   else if (m.t === 'spawn'){
     if (m.id === G.myId){
-      Object.assign(me, {x:m.x,y:0,z:m.z,px:m.x,py:0,pz:m.z,vx:0,vy:0,vz:0,pitch:0,reload:0,ammo:GUNS.map(g=>g.mag)});
+      Object.assign(me, {x:m.x,y:0,z:m.z,px:m.x,py:0,pz:m.z,vx:0,vy:0,vz:0,pitch:0,reload:0,ammo:startAmmo(G.mode)});
       me.yaw = Math.atan2(m.x, m.z);          // face the middle of the map
     } else { const p = G.players.get(m.id); if (p){ p.buf.length = 0; p.x = m.x; p.y = 0; p.z = m.z; } }
   }
@@ -106,7 +110,7 @@ function hostReceive(from, m){
   else if (m.t === 'hitP'){ if (G.mode === 'pvp') damagePlayer(m.id, clamp(num(m.d),0,240), from); }
   else if (m.t === 'self'){ if (G.mode === 'coop') damagePlayer(from, clamp(num(m.d),0,60), null); }
   else if (m.t === 'take'){ const kit = p.alive && G.pickups.get(m.id);
-    if (kit){ removePickup(m.id); if (kit.kind === 'grenade') Net.emit({t:'gotGrenade', id:from}); else p.hp = Math.min(100, p.hp+35); }
+    if (kit){ removePickup(m.id); if (kit.kind === 'grenade') Net.emit({t:'gotGrenade', id:from}); else p.hp = Math.min(100, p.hp + (kit.kind === 'small' ? 25 : 35)); }
   }
 }
 function damagePlayer(id, dmg, by){
@@ -118,6 +122,7 @@ function damagePlayer(id, dmg, by){
   const killer = by && by !== id ? G.players.get(by) : null;
   if (killer && ++killer.score >= KILLS_TO_WIN){ G.over = true; G.winner = killer.prof.name + ' wins!'; }
   Net.emit({t:'die', x:p.x, y:p.y, z:p.z, name:p.prof.name, by:killer ? killer.prof.name : ''});
+  if (G.mode === 'pvp') setPickup(G.nextId++, p.x, p.z, 'small');     // a small kit where they fell
   checkTeam();
 }
 function checkTeam(){
@@ -153,6 +158,7 @@ function respawn(p){
 function restart(){
   for (const id of [...G.enemies.keys()]) removeEnemy(id);
   for (const id of [...G.pickups.keys()]) removePickup(id);
+  G.spots = null;
   Object.assign(G, {wave:0, toSpawn:0, breakT:3, over:false, winner:''});
   for (const p of G.players.values()){ p.score = 0; p.deaths = 0; respawn(p); }
 }
@@ -469,7 +475,27 @@ function showMark(e){
   mark.position.y = 2.55; mark.scale.set(.7,.7,1); e.fig.root.add(mark);
   setTimeout(() => { e.fig.root.remove(mark); mark.material.dispose(); }, 1100);
 }
+/* Deathmatch supplies: fixed points that fill again a while after someone takes them. */
+function updateSupplies(dt){
+  if (G.mode !== 'pvp') return;
+  if (!G.spots) G.spots = [[4,4,'health'],[14,4,'health'],[4,14,'health'],[14,14,'health'],[9,9,'grenade'],[9,3,'grenade']].map(([ci,cj,kind]) => {
+    // use the open cell closest to the wanted one
+    let best = null, bd = 1e9;
+    for (let i=1;i<World.size-1;i++) for (let j=1;j<World.size-1;j++){
+      const d = Math.hypot(i-ci, j-cj);
+      if (d < bd && !World.hAt(i,j)){ bd = d; best = [i,j]; }
+    }
+    const at = v => (v - World.size/2 + .5)*CELL;
+    return {x:at(best[0]), z:at(best[1]), kind, id:0, wait:0};
+  });
+  for (const s of G.spots){
+    if (G.pickups.has(s.id)) continue;
+    if (s.id){ s.id = 0; s.wait = s.kind === 'health' ? 20 : 30; }     // just taken
+    if ((s.wait -= dt) <= 0){ s.id = G.nextId++; setPickup(s.id, s.x, s.z, s.kind); }
+  }
+}
 function updateHost(dt){
+  updateSupplies(dt);
   landSwings(dt);
   for (const p of G.players.values()){
     p.safe -= dt;
