@@ -183,7 +183,7 @@ const World = (() => {
         const k = q[h], i = k%N, j = (k/N)|0;
         for (const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
           const a = i+di, b = j+dj;
-          if (hAt(a,b) || d[b*N+a] <= d[k]+1) continue;
+          if (hAt(a,b) >= WALL_H || hAt(i,j) - hAt(a,b) > CLIMB || d[b*N+a] <= d[k]+1) continue;
           d[b*N+a] = d[k]+1; q.push(b*N+a);
         }
       }
@@ -193,7 +193,7 @@ const World = (() => {
     let best = d[j*N+i], out = null;
     for (const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
       const a = i+di, b = j+dj;
-      if (!hAt(a,b) && d[b*N+a] < best){ best = d[b*N+a]; out = [cx(a), cx(b)]; }
+      if (hAt(a,b) < WALL_H && hAt(a,b) - hAt(i,j) <= CLIMB && d[b*N+a] < best){ best = d[b*N+a]; out = [cx(a), cx(b)]; }
     }
     return out;
   }

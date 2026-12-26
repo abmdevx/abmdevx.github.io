@@ -1,6 +1,6 @@
 'use strict';
 /* All game numbers live here. Change them to tune the game. */
-const CELL = 2.5, WALL_H = 4.5, CRATE_H = 1.1, EYE = 1.6, MAX_PLAYERS = 6, KILLS_TO_WIN = 10;
+const CELL = 2.5, WALL_H = 4.5, CRATE_H = 1.1, CLIMB = 1.35, JUMP_V = 7.6, GRAVITY = 20, EYE = 1.6, MAX_PLAYERS = 6, KILLS_TO_WIN = 10;
 
 const GUNS = [
   {name:'PISTOL',  dmg:26, rate:.24, mag:12, reload:1.1, spread:.008, pellets:1, auto:false, kick:.022, range:80, fov:60},

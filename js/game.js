@@ -37,7 +37,7 @@ function setPickup(id,x,z,kind='health'){
   const add = (w,h,d,c,y) => { const b = new THREE.Mesh(Models.BOX, Models.mat(c)); b.scale.set(w,h,d); b.position.y = y||0; m.add(b); };
   if (kind !== 'grenade'){ add(.5,.32,.3,0xf4f4f4); add(.3,.09,.32,0xd63031); add(.09,.28,.32,0xd63031); }
   else { add(.3,.36,.3,0x4d5b3a); add(.32,.07,.32,0x1b1d23); add(.14,.1,.14,0x8a8f99,.22); add(.2,.04,.06,0xffc857,.29); }
-  m.position.set(x,.5,z); World.scene.add(m); if (kind === 'small') m.scale.setScalar(.7);
+  m.position.set(x, World.ground(x,z,0) + .5, z);      // on top of a block if dropped there World.scene.add(m); if (kind === 'small') m.scale.setScalar(.7);
   const life = G.mode !== 'pvp' ? 15 : kind === 'small' ? 10 : Infinity;     // deathmatch points wait to be taken
   G.pickups.set(id,{id,x,z,kind,m,life});
 }
@@ -389,8 +389,8 @@ function updateMe(dt, input, camPos){
   const grip = Math.min(1, dt*(m.ground ? 14 : 4));
   m.vx += (tx-m.vx)*grip; m.vz += (tz-m.vz)*grip;
   World.move(m, m.vx*dt, m.vz*dt, .34);
-  if (on && k.Space && m.ground){ m.vy = 7.6; m.ground = false; Sound.play('jump'); }
-  m.vy -= 20*dt; m.y += m.vy*dt;
+  if (on && k.Space && m.ground){ m.vy = JUMP_V; m.ground = false; Sound.play('jump'); }
+  m.vy -= GRAVITY*dt; m.y += m.vy*dt;
   const floor = World.ground(m.x, m.z, .34);
   if (m.y <= floor){ m.y = floor; m.vy = 0; m.ground = true; } else m.ground = false;
   const moved = Math.hypot(m.x-m.px, m.z-m.pz);
@@ -425,7 +425,7 @@ function landSwings(dt){
   for (const e of G.enemies.values()){
     if (!(e.hitIn > 0) || (e.hitIn -= dt) > 0) continue;
     const t = ENEMIES[e.type], p = G.players.get(e.victim);
-    if (p && p.alive && Math.hypot(p.x-e.x, p.z-e.z) < t.r+1.15 && Math.abs(p.y-e.y) < 1.4){
+    if (p && p.alive && Math.hypot(p.x-e.x, p.z-e.z) < t.r+1.15 && Math.abs(p.y-e.y) < .9){
       Net.emit({t:'claw', id:p.id});
       damagePlayer(p.id, t.dmg*level().dmg, null);
     }
@@ -518,7 +518,7 @@ function updateHost(dt){
     e.cool -= dt;
     // 1. who can this enemy see right now?
     let tgt = null, dist = 1e9;
-    const eyes = {x:e.x, y:t.h*.75, z:e.z};
+    const eyes = {x:e.x, y:e.y + t.h*.75, z:e.z};
     for (const p of live){
       const d = Math.hypot(p.x-e.x, p.z-e.z);
       if (d >= dist || d > sense.view) continue;
@@ -548,9 +548,9 @@ function updateHost(dt){
     }
     // 3. move there
     let gx = e.tx, gz = e.tz, go = !(t.ranged && sight && dist < 12);
-    if (!(sight && dist < 4)){ const step = World.stepTo(e.x, e.z, e.tx, e.tz); if (step) [gx,gz] = step; }
+    if (!(sight && dist < 4 && Math.abs(tgt.y - e.y) < .5)){ const step = World.stepTo(e.x, e.z, e.tx, e.tz); if (step) [gx,gz] = step; }
     const dx = gx-e.x, dz = gz-e.z, len = Math.hypot(dx,dz);
-    const moving = go && len > .05 && !(sight && dist <= t.r+.5);
+    const moving = go && len > .05 && !(sight && dist <= t.r+.5 && Math.abs(tgt.y - e.y) < .5);
     if (moving){
       let mx = dx/len, mz = dz/len;
       for (const o of list){               // keep enemies from stacking on each other
@@ -559,19 +559,27 @@ function updateHost(dt){
         if (d > .01 && d < .9){ mx += ax/d*.6; mz += az/d*.6; }
       }
       const speed = t.speed*level().speed*(e.state === 'chase' ? 1 : .6)*dt;
+      // jump when the next step is higher than the feet, just like the player
+      const ahead = t.r*.8 + .35, grounded = e.y <= World.ground(e.x, e.z, t.r*.8) + .01;
+      const rise = World.ground(e.x + dx/len*ahead, e.z + dz/len*ahead, .05) - e.y;
+      if (grounded && rise > .05 && rise <= CLIMB) e.vy = JUMP_V + .5;
       World.move(e, mx*speed, mz*speed, t.r*.8);
     }
+    // gravity
+    e.vy = (e.vy || 0) - GRAVITY*dt; e.y += e.vy*dt;
+    const floor = World.ground(e.x, e.z, t.r*.8);
+    if (e.y <= floor){ e.y = floor; e.vy = 0; }
     if (sight) e.yaw = Math.atan2(e.x-tgt.x, e.z-tgt.z);
     else if (moving) e.yaw = Math.atan2(-dx,-dz);
     else e.yaw += dt*1.8;                  // look around
     if (t.ranged){
       if (sight && e.cool <= 0){
         e.cool = 1.9*level().delay;
-        const from = new V3(e.x, 1.3, e.z), v = new V3(tgt.x, tgt.y+1.1, tgt.z).sub(from).normalize().multiplyScalar(11);
+        const from = new V3(e.x, e.y + 1.3, e.z), v = new V3(tgt.x, tgt.y+1.1, tgt.z).sub(from).normalize().multiplyScalar(11);
         G.orbId = (G.orbId || 0) + 1;
         Net.emit({t:'orb', id:G.orbId, x:from.x, y:from.y, z:from.z, vx:v.x, vy:v.y, vz:v.z, d:Math.round(t.dmg*level().dmg)});
       }
-    } else if (sight && dist < t.r+.85 && Math.abs(tgt.y-e.y) < 1.4 && e.cool <= 0){ e.cool = level().delay; e.hitIn = .3; e.victim = tgt.id; Net.emit({t:'swing', id:e.id}); }
+    } else if (sight && dist < t.r+.85 && Math.abs(tgt.y-e.y) < .9 && e.cool <= 0){ e.cool = level().delay; e.hitIn = .3; e.victim = tgt.id; Net.emit({t:'swing', id:e.id}); }
   }
 }
 
