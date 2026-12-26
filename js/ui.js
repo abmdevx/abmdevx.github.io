@@ -61,8 +61,17 @@ const UI = (() => {
     const dot = (x,z,c,r) => { mini.fillStyle = c; mini.beginPath(); mini.arc(to(x),to(z),r,0,7); mini.fill(); };
     for (const e of G.enemies.values()) dot(e.x,e.z,'#ff4d4d',e.type === 'brute' ? 5 : 3);
     for (const p of G.players.values()) if (p.alive && p.id !== G.myId && G.mode === 'coop') dot(p.x,p.z,'#4db8ff',3.5);
-    const m = G.me; mini.save(); mini.translate(to(m.x),to(m.z)); mini.rotate(-m.yaw);
-    mini.fillStyle = '#ffc857'; mini.beginPath(); mini.moveTo(0,-7); mini.lineTo(5,5); mini.lineTo(-5,5); mini.fill(); mini.restore();
+    // you: a pulsing ring, a cone showing where you look, and a bright green arrow
+    const m = G.me, pulse = (performance.now()/900) % 1;
+    mini.save(); mini.translate(to(m.x),to(m.z)); mini.rotate(-m.yaw);
+    mini.fillStyle = 'rgba(61,255,138,.22)'; mini.beginPath(); mini.moveTo(0,0); mini.arc(0,0,30, -Math.PI/2-.6, -Math.PI/2+.6); mini.fill();
+    mini.strokeStyle = 'rgba(61,255,138,' + (1-pulse).toFixed(2) + ')'; mini.lineWidth = 2;
+    mini.beginPath(); mini.arc(0,0,6 + pulse*9,0,7); mini.stroke();
+    mini.beginPath(); mini.moveTo(0,-10); mini.lineTo(7.5,7); mini.lineTo(0,3); mini.lineTo(-7.5,7); mini.closePath();
+    mini.lineJoin = 'round'; mini.strokeStyle = '#06140b'; mini.lineWidth = 4.5; mini.stroke();
+    mini.strokeStyle = '#fff'; mini.lineWidth = 2; mini.stroke();
+    mini.fillStyle = '#3dff8a'; mini.fill();
+    mini.restore();
   }
   function update(dt, fps, view){
     const m = G.me, me = G.players.get(G.myId), g = GUNS[m.gun];
