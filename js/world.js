@@ -98,6 +98,7 @@ const World = (() => {
     if (torches.length) for (const [x,z] of [[0,0],[-13,-13],[13,13],[-13,13],[13,-13]]){
       const l = new THREE.PointLight(0xff9040, .9, 22); l.position.set(x,3.2,z); group.add(l);
     }
+    Decor.build(key, group, map.rows, N);
     flow = null;
   }
 
@@ -159,8 +160,36 @@ const World = (() => {
     }
     return out;
   }
+  /* The next cell on the way from x,z to any goal, going around walls. One map per goal cell is cached. */
+  let paths = new Map(), pathMap = null;
+  function stepTo(x,z,tx,tz){
+    if (pathMap !== height){ paths = new Map(); pathMap = height; }
+    const gi = cellOf(tx), gj = cellOf(tz), goal = gj*N+gi;
+    let d = paths.get(goal);
+    if (!d){
+      if (paths.size > 80) paths.clear();
+      d = new Int16Array(N*N).fill(9999); d[goal] = 0;
+      const q = [goal];
+      for (let h=0; h<q.length; h++){
+        const k = q[h], i = k%N, j = (k/N)|0;
+        for (const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const a = i+di, b = j+dj;
+          if (hAt(a,b) || d[b*N+a] <= d[k]+1) continue;
+          d[b*N+a] = d[k]+1; q.push(b*N+a);
+        }
+      }
+      paths.set(goal, d);
+    }
+    const i = cellOf(x), j = cellOf(z);
+    let best = d[j*N+i], out = null;
+    for (const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const a = i+di, b = j+dj;
+      if (!hAt(a,b) && d[b*N+a] < best){ best = d[b*N+a]; out = [cx(a), cx(b)]; }
+    }
+    return out;
+  }
   function animate(t){ flames.forEach((f,i) => f.scale.set(1, 1+Math.sin(t*11+i*3)*.25, 1)); }
 
-  return {scene, load, ground, move, raycast, rayBox, sees, updateFlow, nextStep, animate, cellOf, hAt,
+  return {scene, load, ground, move, raycast, rayBox, sees, updateFlow, nextStep, stepTo, animate, cellOf, hAt,
     get playerSpawns(){ return playerSpawns; }, get enemySpawns(){ return enemySpawns; }, get size(){ return N; }, get key(){ return key; }};
 })();

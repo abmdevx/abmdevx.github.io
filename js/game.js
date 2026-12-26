@@ -25,7 +25,8 @@ function addEnemy(id, type, x, z){
   if (t.ranged) Models.holdGun(fig, 1);
   if (!t.ranged){ fig.arms[0].rotation.x = fig.arms[1].rotation.x = 1.4; }
   World.scene.add(fig.root);
-  const e = {id,type,fig,x,y:0,z,yaw:0,hp:t.hp,max:t.hp,cool:rnd(.8,2),buf:[],moved:0, lx:x, lz:z};
+  const e = {id,type,fig,x,y:0,z,yaw:0,hp:t.hp,max:t.hp,cool:rnd(.8,2),buf:[],moved:0, lx:x, lz:z,
+    state:'wander', tx:x, tz:z, sx:x, sz:z, quiet:0, search:0, repick:0};
   G.enemies.set(id,e); return e;
 }
 function removeEnemy(id){ const e = G.enemies.get(id); if (e){ World.scene.remove(e.fig.root); G.enemies.delete(id); } }
@@ -55,6 +56,7 @@ function applyEvent(m){
     mesh.position.set(m.x,m.y,m.z); World.scene.add(mesh);
     G.orbs.push({id:m.id, m:mesh, v:new V3(m.vx,m.vy,m.vz), life:5, dmg:m.d});
   }
+  else if (m.t === 'spotted'){ const e = G.enemies.get(m.id); if (e) showMark(e); }
   else if (m.t === 'orbGone') removeOrb(m.id);
   else if (m.t === 'swing'){ const e = G.enemies.get(m.id); if (e) e.atk = ATTACK_TIME; }
   else if (m.t === 'claw' && m.id === G.myId) clawMarks();
@@ -88,6 +90,10 @@ function hostReceive(from, m){
   }
   else if (m.t === 'shot'){
     if (!Array.isArray(m.o) || !Array.isArray(m.e)) return;
+    // enemies hear gunshots
+    const sense = SENSES[settings.level] || SENSES.medium;
+    if (G.mode === 'coop' && Net.isHost()) for (const e of G.enemies.values())
+      if (Math.hypot(p.x-e.x, p.z-e.z) < sense.hear) notice(e, p, sense);
     const s = {t:'shot', by:from, g:clamp(num(m.g)|0,0,GUNS.length-1), o:m.o.slice(0,3).map(v=>num(v)), e:m.e.slice(0,10).map(a=>(Array.isArray(a)?a:[]).slice(0,3).map(v=>num(v)))};
     if (from !== G.myId) applyEvent(s);
     Net.broadcast(s, from);
@@ -114,7 +120,11 @@ function checkTeam(){
 }
 function damageEnemy(id, dmg, by){
   const e = G.enemies.get(id); if (!e) return;
-  if ((e.hp -= dmg) > 0) return;
+  if ((e.hp -= dmg) > 0){
+    const shooter = G.players.get(by);
+    if (shooter) notice(e, shooter, SENSES[settings.level] || SENSES.medium);
+    return;
+  }
   const t = ENEMIES[e.type], p = G.players.get(by);
   if (p) p.score += t.pts;
   Net.emit({t:'dead', x:e.x, y:e.y+t.h*.6, z:e.z, by});
@@ -351,6 +361,41 @@ function clawMarks(){
   document.body.appendChild(el);
   el.animate([{opacity:1}, {opacity:0, transform:'skewX(-25deg) translateY(6%)'}], {duration:450}).onfinish = () => el.remove();
 }
+/* What enemies can sense on each difficulty. */
+const SENSES = {
+  easy:   {view:18, hear:11, search:3, alert:0},
+  medium: {view:25, hear:17, search:5, alert:0},
+  hard:   {view:34, hear:26, search:8, alert:9}
+};
+function aimNear(e, x, z, spread){
+  const lim = World.size*CELL/2 - CELL;
+  for (let i=0;i<12;i++){
+    const tx = clamp(x+rnd(-spread,spread), -lim, lim), tz = clamp(z+rnd(-spread,spread), -lim, lim);
+    if (!World.hAt(World.cellOf(tx), World.cellOf(tz))){ e.tx = tx; e.tz = tz; return; }
+  }
+  e.tx = x; e.tz = z;
+}
+/* The enemy now knows where this player is. On Hard it also warns its neighbours. */
+function notice(e, p, sense, shared){
+  if (e.state !== 'chase') Net.emit({t:'spotted', id:e.id});
+  e.state = 'chase'; e.tx = p.x; e.tz = p.z; e.quiet = 0;
+  if (sense.alert && !shared) for (const o of G.enemies.values())
+    if (o !== e && o.state !== 'chase' && Math.hypot(o.x-e.x, o.z-e.z) < sense.alert) notice(o, p, sense, true);
+}
+/* a "!" above the head of an enemy that has just noticed someone */
+let markTexture = null;
+function showMark(e){
+  if (!markTexture){
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d');
+    x.font = '900 60px sans-serif'; x.textAlign = 'center'; x.lineWidth = 8;
+    x.strokeText('!', 32, 54); x.fillStyle = '#ffd23a'; x.fillText('!', 32, 54);
+    markTexture = new THREE.CanvasTexture(c);
+  }
+  const mark = new THREE.Sprite(new THREE.SpriteMaterial({map:markTexture}));
+  mark.position.y = 2.55; mark.scale.set(.7,.7,1); e.fig.root.add(mark);
+  setTimeout(() => { e.fig.root.remove(mark); mark.material.dispose(); }, 1100);
+}
 function updateHost(dt){
   landSwings(dt);
   for (const p of G.players.values()){
@@ -367,30 +412,59 @@ function updateHost(dt){
     Net.emit({t:'banner', text:'WAVE ' + G.wave});
   }
   const live = [...G.players.values()].filter(p => p.alive);
-  if ((G.flowT -= dt) <= 0){ G.flowT = .3; World.updateFlow(live); }
-  const list = [...G.enemies.values()];
+  const list = [...G.enemies.values()], sense = SENSES[settings.level] || SENSES.medium;
   for (const e of list){
     const t = ENEMIES[e.type];
-    let tgt = null, dist = 1e9;
-    for (const p of live){ const d = Math.hypot(p.x-e.x, p.z-e.z); if (d < dist){ dist = d; tgt = p; } }
-    if (!tgt) continue;
+    if (!live.length) break;
     e.cool -= dt;
-    const eyes = {x:e.x, y:t.h*.75, z:e.z}, chest = {x:tgt.x, y:tgt.y+1.2, z:tgt.z};
-    const sight = dist < 30 && World.sees(eyes, chest);
-    let gx = tgt.x, gz = tgt.z, go = true;
-    if (t.ranged && sight && dist < 12) go = false;
-    else if (!sight || dist > 4){ const step = World.nextStep(e.x,e.z); if (step) [gx,gz] = step; }
+    // 1. who can this enemy see right now?
+    let tgt = null, dist = 1e9;
+    const eyes = {x:e.x, y:t.h*.75, z:e.z};
+    for (const p of live){
+      const d = Math.hypot(p.x-e.x, p.z-e.z);
+      if (d >= dist || d > sense.view) continue;
+      // unaware enemies only look forward, unless you are very close
+      const facing = (-(p.x-e.x)*Math.sin(e.yaw) - (p.z-e.z)*Math.cos(e.yaw)) / (d || 1);
+      if (e.state !== 'chase' && d > 4 && facing < .34) continue;
+      if (World.sees(eyes, {x:p.x, y:p.y+1.2, z:p.z})){ tgt = p; dist = d; }
+    }
+    const sight = !!tgt;
+    if (sight) notice(e, tgt, sense); else e.quiet += dt;
+    // 2. where should it go?
+    const reached = Math.hypot(e.tx-e.x, e.tz-e.z) < 1.3;
+    if (!sight){
+      if (e.state === 'chase' && reached){ e.state = 'search'; e.search = sense.search; e.repick = 0; e.sx = e.tx; e.sz = e.tz; }
+      if (e.state === 'search'){
+        if ((e.search -= dt) <= 0) e.state = 'wander';
+        else if ((e.repick -= dt) <= 0){ e.repick = 1.6; aimNear(e, e.sx, e.sz, 6); }
+      }
+      if (e.state !== 'chase' && e.quiet > 15){          // hint, so a wave can always finish
+        const p = live[Math.random()*live.length|0];
+        e.quiet = 0; e.state = 'chase'; aimNear(e, p.x, p.z, 5);
+      }
+      if (e.state === 'wander' && (reached || (e.repick -= dt) <= 0)){
+        const p = live[Math.random()*live.length|0];
+        e.repick = 6; aimNear(e, p.x, p.z, 11);
+      }
+    }
+    // 3. move there
+    let gx = e.tx, gz = e.tz, go = !(t.ranged && sight && dist < 12);
+    if (!(sight && dist < 4)){ const step = World.stepTo(e.x, e.z, e.tx, e.tz); if (step) [gx,gz] = step; }
     const dx = gx-e.x, dz = gz-e.z, len = Math.hypot(dx,dz);
-    if (go && dist > t.r+.5 && len > .05){
+    const moving = go && len > .05 && !(sight && dist <= t.r+.5);
+    if (moving){
       let mx = dx/len, mz = dz/len;
       for (const o of list){               // keep enemies from stacking on each other
         if (o === e) continue;
         const ax = e.x-o.x, az = e.z-o.z, d = Math.hypot(ax,az);
         if (d > .01 && d < .9){ mx += ax/d*.6; mz += az/d*.6; }
       }
-      World.move(e, mx*t.speed*level().speed*dt, mz*t.speed*level().speed*dt, t.r*.8);
+      const speed = t.speed*level().speed*(e.state === 'chase' ? 1 : .6)*dt;
+      World.move(e, mx*speed, mz*speed, t.r*.8);
     }
-    e.yaw = go && !sight ? Math.atan2(-dx,-dz) : Math.atan2(e.x-tgt.x, e.z-tgt.z);
+    if (sight) e.yaw = Math.atan2(e.x-tgt.x, e.z-tgt.z);
+    else if (moving) e.yaw = Math.atan2(-dx,-dz);
+    else e.yaw += dt*1.8;                  // look around
     if (t.ranged){
       if (sight && e.cool <= 0){
         e.cool = 1.9*level().delay;
@@ -398,7 +472,7 @@ function updateHost(dt){
         G.orbId = (G.orbId || 0) + 1;
         Net.emit({t:'orb', id:G.orbId, x:from.x, y:from.y, z:from.z, vx:v.x, vy:v.y, vz:v.z, d:Math.round(t.dmg*level().dmg)});
       }
-    } else if (dist < t.r+.85 && Math.abs(tgt.y-e.y) < 1.4 && e.cool <= 0){ e.cool = level().delay; e.hitIn = .3; e.victim = tgt.id; Net.emit({t:'swing', id:e.id}); }
+    } else if (sight && dist < t.r+.85 && Math.abs(tgt.y-e.y) < 1.4 && e.cool <= 0){ e.cool = level().delay; e.hitIn = .3; e.victim = tgt.id; Net.emit({t:'swing', id:e.id}); }
   }
 }
 
