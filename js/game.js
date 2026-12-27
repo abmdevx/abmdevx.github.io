@@ -7,6 +7,11 @@ const clamp = (v,a,b) => v < a ? a : v > b ? b : v;
 const num = (v,d=0) => Number.isFinite(v) ? v : d;
 const lookDir = (yaw,pitch) => new V3(-Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw)*Math.cos(pitch));
 
+const SHOT_SHAPES = {
+  bolt:new THREE.SphereGeometry(.17,8,6), boltColor:new THREE.MeshBasicMaterial({color:0xd45cff}),
+  rocket:new THREE.BoxGeometry(.16,.16,.55), rocketColor:new THREE.MeshBasicMaterial({color:0xff7a30}),
+  grenade:new THREE.SphereGeometry(.16,8,6), grenadeColor:new THREE.MeshLambertMaterial({color:0x4d5b3a, emissive:0x223311})
+};
 /* deathmatch starts you with fewer grenades */
 const startAmmo = mode => GUNS.map(w => w.grenade && mode === 'pvp' ? 3 : w.mag);
 function newGame(mode, myId){
@@ -37,7 +42,9 @@ function setPickup(id,x,z,kind='health'){
   const add = (w,h,d,c,y) => { const b = new THREE.Mesh(Models.BOX, Models.mat(c)); b.scale.set(w,h,d); b.position.y = y||0; m.add(b); };
   if (kind !== 'grenade'){ add(.5,.32,.3,0xf4f4f4); add(.3,.09,.32,0xd63031); add(.09,.28,.32,0xd63031); }
   else { add(.3,.36,.3,0x4d5b3a); add(.32,.07,.32,0x1b1d23); add(.14,.1,.14,0x8a8f99,.22); add(.2,.04,.06,0xffc857,.29); }
-  m.position.set(x, World.ground(x,z,0) + .5, z);      // on top of a block if dropped there World.scene.add(m); if (kind === 'small') m.scale.setScalar(.7);
+  m.position.set(x, World.ground(x,z,0) + .5, z);      // on top of a block if dropped there
+  World.scene.add(m);
+  if (kind === 'small') m.scale.setScalar(.7);
   const life = G.mode !== 'pvp' ? 15 : kind === 'small' ? 10 : Infinity;     // deathmatch points wait to be taken
   G.pickups.set(id,{id,x,z,kind,m,life});
 }
@@ -58,7 +65,7 @@ function applyEvent(m){
   const me = G.me;
   if (m.t === 'shot') showShot(m);
   else if (m.t === 'orb'){
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(.17,8,6), new THREE.MeshBasicMaterial({color:0xd45cff}));
+    const mesh = new THREE.Mesh(SHOT_SHAPES.bolt, SHOT_SHAPES.boltColor);
     mesh.position.set(m.x,m.y,m.z); World.scene.add(mesh);
     G.orbs.push({id:m.id, m:mesh, v:new V3(m.vx,m.vy,m.vz), life:5, dmg:m.d});
   }
@@ -230,7 +237,7 @@ function showShot(s){
   if (p && !mine) Effects.burst(from.x,from.y,from.z,0xffc040,5,1.5);
 }
 function launchRocket(from, to, mine){
-  const m = new THREE.Mesh(new THREE.BoxGeometry(.16,.16,.55), new THREE.MeshBasicMaterial({color:0xff7a30}));
+  const m = new THREE.Mesh(SHOT_SHAPES.rocket, SHOT_SHAPES.rocketColor);
   const dir = to.clone().sub(from), dist = dir.length(); dir.normalize();
   m.position.copy(from); m.lookAt(to); World.scene.add(m);
   G.rockets.push({m, dir, left:dist, mine});
@@ -283,7 +290,7 @@ function throwGrenade(){
   showShot(shot); Net.toHost(shot);        // launch it here, then tell the other players
 }
 function launchGrenade(from, v, mine){
-  const m = new THREE.Mesh(new THREE.SphereGeometry(.16,8,6), new THREE.MeshLambertMaterial({color:0x4d5b3a, emissive:0x223311}));
+  const m = new THREE.Mesh(SHOT_SHAPES.grenade, SHOT_SHAPES.grenadeColor);
   m.position.copy(from); World.scene.add(m);
   G.grenades.push({m, v, fuse:1.7, mine});
 }

@@ -9,14 +9,23 @@ const Net = (() => {
   function broadcast(m, except){ if (s && s.host) for (const [id,c] of s.conns) if (id !== except && c.open) c.send(m); }
   function emit(m){ applyEvent(m); broadcast(m); }
 
-  function snapshot(){
+  function snapshot(known){          // known: players whose looks this friend already has
     const r = v => +v.toFixed(2);
     return {t:'snap', w:G.wave, o:G.over, wn:G.winner,
-      p:[...G.players.values()].map(p => ({i:p.id, f:p.prof, x:r(p.x), y:r(p.y), z:r(p.z), a:r(p.yaw), b:r(p.pitch), g:p.gun, hp:Math.ceil(p.hp), al:p.alive, s:p.score, d:p.deaths, r:r(p.respawn)})),
+      p:[...G.players.values()].map(p => ({i:p.id, f:known.has(p.id) ? undefined : p.prof, x:r(p.x), y:r(p.y), z:r(p.z), a:r(p.yaw), b:r(p.pitch), g:p.gun, hp:Math.ceil(p.hp), al:p.alive, s:p.score, d:p.deaths, r:r(p.respawn)})),
       e:[...G.enemies.values()].map(e => [e.id, e.type, r(e.x), r(e.z), r(e.yaw), Math.ceil(e.hp), e.max, r(e.y)]),
       k:[...G.pickups.values()].map(k => [k.id, r(k.x), r(k.z), k.kind])};
   }
+  /* Sends the state to one friend, unless they are still working through older updates. */
+  function sendState(c){
+    const now = performance.now();
+    if (c.sent - c.acked > 15 && now - c.last < 1000) return;   // about half a second behind: skip
+    const msg = snapshot(c.known);
+    msg.q = ++c.sent; c.last = now; c.send(msg);
+    for (const p of msg.p) c.known.add(p.i);
+  }
   function applySnapshot(n){
+    G.seen = n.q; G.heard = performance.now();
     G.wave = n.w; G.over = n.o; G.winner = n.wn;
     const seen = new Set();
     for (const d of n.p){
@@ -64,13 +73,15 @@ const Net = (() => {
     peer.on('connection', conn => {
       conn.on('data', m => {
         if (s !== me || !G || !m) return;
+        if (m.t === 'state' && m.ack) conn.acked = m.ack;
         if (m.t !== 'hello'){ hostReceive(conn.peer, m); return; }
         if (G.players.has(conn.peer)) return;
         if (G.players.size >= MAX_PLAYERS){ conn.send({t:'full'}); return; }
         me.conns.set(conn.peer, conn);
         const p = addPlayer(conn.peer, m.f);
         conn.send({t:'welcome', id:conn.peer, mode:G.mode, map:World.key});
-        conn.send(snapshot());
+        Object.assign(conn, {known:new Set(), sent:0, acked:0, last:0});
+        sendState(conn);
         respawn(p);
         emit({t:'banner', text:p.prof.name + ' joined'});
       });
@@ -109,8 +120,11 @@ const Net = (() => {
   }
   function tick(){          // about 30 times a second
     if (!s || !G) return;
-    if (s.host) broadcast(snapshot());
-    else { const m = G.me; toHost({t:'state', x:m.x, y:m.y, z:m.z, yaw:m.yaw, pitch:m.pitch, g:m.gun}); }
+    if (s.host){ for (const c of s.conns.values()) if (c.open) sendState(c); }
+    else {
+      if (G.heard && performance.now() - G.heard > 1500) UI.banner('Slow connection, waiting for the host…', 1);
+      const m = G.me; toHost({t:'state', ack:G.seen, x:m.x, y:m.y, z:m.z, yaw:m.yaw, pitch:m.pitch, g:m.gun});
+    }
   }
   return {copyCode, isHost, toHost, broadcast, emit, host, join, close, tick, get code(){ return s ? s.code : ''; }, get online(){ return !!s; }};
 })();
