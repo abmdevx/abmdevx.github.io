@@ -51,7 +51,7 @@ const UI = (() => {
     Clothes:[['Shirt','shirt','color'], ['Pants','pants','color'], ['Shoes','shoes','color']],
     Gear:[['Tactical vest','vest',OFF_ON], ['Backpack','pack',OFF_ON], ['Gloves','gloves',OFF_ON], ['Gear colour','gear','color']]
   };
-  let tab = 'Head';
+  let tab = 'Body';
   const darker = hex => '#' + [1,3,5].map(i => Math.round(parseInt(hex.slice(i,i+2),16)*.6).toString(16).padStart(2,'0')).join('');
   function wardrobe(changed){
     const box = $('wardrobe');

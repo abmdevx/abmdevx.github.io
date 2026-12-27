@@ -114,6 +114,7 @@ function hostReceive(from, m){
     Net.broadcast(s, from);
   }
   else if (m.t === 'popOrb') Net.emit({t:'orbGone', id:num(m.id)});
+  else if (m.t === 'selfBlast') damagePlayer(from, clamp(num(m.d), 0, BLAST_SELF), null);
   else if (m.t === 'hitE') damageEnemy(m.id, clamp(num(m.d),0,240), from);
   else if (m.t === 'hitP'){ if (G.mode === 'pvp') damagePlayer(m.id, clamp(num(m.d),0,240), from); }
   else if (m.t === 'self'){ if (G.mode !== 'pvp') damagePlayer(from, clamp(num(m.d),0,60), null); }
@@ -230,7 +231,7 @@ function showShot(s){
   const g = GUNS[s.g], from = new V3(...s.o), p = G.players.get(s.by), mine = s.by === G.myId;
   const far = G.players.get(G.myId);
   Sound.play(g.grenade ? 'reload' : g.name, mine ? 1 : far ? clamp(1 - from.distanceTo(new V3(far.x,1.6,far.z))/45, 0, .7) : .4);
-  if (g.grenade){ launchGrenade(from, new V3(...s.e[0]), mine); return; }
+  if (g.grenade){ launchGrenade(from, new V3(...s.e[0]), mine, clamp(s.e[1][0], 0, FUSE), s.by); return; }
   for (const end of s.e){
     const to = new V3(...end);
     if (g.rocket) launchRocket(from, to, mine);
@@ -244,8 +245,16 @@ function launchRocket(from, to, mine){
   m.position.copy(from); m.lookAt(to); World.scene.add(m);
   G.rockets.push({m, dir, left:dist, mine});
 }
-/* Grenades: hold the left button to see the arc, release to throw. A quick click throws at once.
-   The preview and the real grenade use the same physics, so it lands where the arc shows. */
+/* Grenades: holding the left button starts a 3 second fuse. Release to throw with the time that is left.
+   It explodes at once on an enemy; held until zero, it explodes in your hand. */
+const FUSE = 3, BLAST_SELF = 50;
+/* Your own grenade hurts you too: 50 health up close, less near the edge of the blast, none behind cover. */
+function selfBlast(at, g){
+  const m = G.me, chest = new V3(m.x, m.y+1, m.z), d = at.distanceTo(chest);
+  if (d > g.blast || !World.sees(at, chest)) return;
+  const near = d <= 1.8 ? 1 : 1 - .7*(d-1.8)/(g.blast-1.8);
+  Net.toHost({t:'selfBlast', d:Math.round(BLAST_SELF*near)});
+}
 function grenadeStart(){
   const m = G.me, from = new V3(m.x, m.y+EYE-.15, m.z);
   const v = new V3(0,0,-1).applyEuler(new THREE.Euler(m.pitch, m.yaw, 0, 'YXZ')).multiplyScalar(15);
@@ -253,54 +262,75 @@ function grenadeStart(){
   return {from, v};
 }
 function grenadeStep(p, v, dt){
-  let bounced = false;
   v.y -= 18*dt;
   for (const a of ['x','z','y']){
     const was = p[a]; p[a] += v[a]*dt;
     if (p.y < .16 || World.hAt(World.cellOf(p.x), World.cellOf(p.z)) > p.y){
-      p[a] = was; v[a] *= -.45; bounced = true;
-      if (a === 'y'){ v.x *= .8; v.z *= .8; }
+      p[a] = was; v[a] *= -.25;            // a dull bounce, so it stays close to where it lands
+      if (a === 'y'){ v.x *= .45; v.z *= .45; if (v.y < 1.5) v.y = 0; }
     }
   }
-  return bounced;
 }
-let arc = null;
+/* has the grenade touched someone it can hurt? */
+function grenadeHits(p, by){
+  const near = (o, r, h) => Math.hypot(o.x-p.x, o.z-p.z) < r+.25 && p.y > o.y-.1 && p.y < o.y+h+.2;
+  for (const e of G.enemies.values()){ const t = ENEMIES[e.type]; if (near(where(e), t.r, t.h)) return true; }
+  if (G.mode === 'pvp') for (const o of G.players.values()) if (o.id !== by && o.alive && near(where(o), .4, 1.9)) return true;
+  return false;
+}
+let arc = null, countdown = null, lastSecond = 0;
 function makeArc(){
   const dot = new THREE.SphereGeometry(.05,6,4), glow = new THREE.MeshBasicMaterial({color:0xffe14a});
-  const dots = Array.from({length:24}, () => new THREE.Mesh(dot, glow));
+  const dots = Array.from({length:30}, () => new THREE.Mesh(dot, glow));
   const spot = new THREE.Mesh(new THREE.RingGeometry(.35,.5,24), new THREE.MeshBasicMaterial({color:0xff4a2a, side:THREE.DoubleSide}));
+  spot.rotation.x = -Math.PI/2;
   World.scene.add(...dots, spot);
+  countdown = document.createElement('div');
+  countdown.style.cssText = 'position:fixed;left:0;right:0;top:56%;text-align:center;font:900 48px sans-serif;' +
+    'pointer-events:none;text-shadow:0 2px 8px #000';
+  document.body.appendChild(countdown);
   return {dots, spot};
 }
-function showArc(){
+/* dots show the flight, the red ring shows where it will explode with the time left */
+function showArc(left){
   arc = arc || makeArc();
   const {from:p, v} = grenadeStart();
-  let shown = 0, landed = false;
-  for (let i=1; i<=200 && !landed; i++){
-    landed = grenadeStep(p, v, 1/120);
-    if (i%6 === 0 && shown < arc.dots.length){ arc.dots[shown].position.copy(p); arc.dots[shown++].visible = true; }
+  let shown = 0;
+  for (let i=1; i <= left*120; i++){
+    grenadeStep(p, v, 1/120);
+    if (i%9 === 0 && shown < arc.dots.length){ arc.dots[shown].position.copy(p); arc.dots[shown++].visible = true; }
+    if (grenadeHits(p, G.myId)) break;
   }
   arc.dots.forEach((d,i) => { if (i >= shown) d.visible = false; });
-  // the red ring marks where it first hits: flat on the ground or on top of a block
-  arc.spot.visible = landed; arc.spot.position.copy(p); arc.spot.rotation.x = -Math.PI/2;
+  arc.spot.visible = true; arc.spot.position.copy(p);
+  const second = Math.ceil(left);
+  if (second !== lastSecond){ lastSecond = second; Sound.play('reload'); }
+  countdown.textContent = second; countdown.style.color = second > 1 ? '#ffe14a' : '#ff4a2a';
+  countdown.style.display = 'block';
 }
-function hideArc(){ if (arc){ for (const d of arc.dots) d.visible = false; arc.spot.visible = false; } }
-function throwGrenade(){
+function hideArc(){
+  lastSecond = 0;
+  if (arc){ for (const d of arc.dots) d.visible = false; arc.spot.visible = false; countdown.style.display = 'none'; }
+}
+function throwGrenade(fuse, inHand){
   const m = G.me, {from, v} = grenadeStart(), two = x => +x.toFixed(2);
+  if (inHand) v.set(0,0,0);
   m.ammo[m.gun]--; m.cool = GUNS[m.gun].rate; m.kick = 1;
-  const shot = {t:'shot', by:G.myId, g:m.gun, o:from.toArray().map(two), e:[v.toArray().map(two)]};
+  const shot = {t:'shot', by:G.myId, g:m.gun, o:from.toArray().map(two), e:[v.toArray().map(two), [two(fuse),0,0]]};
   showShot(shot); Net.toHost(shot);        // launch it here, then tell the other players
 }
-function launchGrenade(from, v, mine){
+function launchGrenade(from, v, mine, fuse, by){
   const m = new THREE.Mesh(SHOT_SHAPES.grenade, SHOT_SHAPES.grenadeColor);
   m.position.copy(from); World.scene.add(m);
-  G.grenades.push({m, v, fuse:1.7, mine});
+  G.grenades.push({m, v, fuse, mine, by});
 }
 function updateGrenades(dt){
   for (let i=G.grenades.length-1;i>=0;i--){
     const n = G.grenades[i];
     grenadeStep(n.m.position, n.v, dt);
-    if ((n.fuse -= dt) <= 0){ explode(n.m.position.clone(), n.mine, GUNS[5]); World.scene.remove(n.m); G.grenades.splice(i,1); }
+    if ((n.fuse -= dt) <= 0 || grenadeHits(n.m.position, n.by)){
+      explode(n.m.position.clone(), n.mine, GUNS[5]); World.scene.remove(n.m); G.grenades.splice(i,1);
+    }
   }
 }
 function explode(at, mine, g = GUNS[4]){
@@ -309,6 +339,7 @@ function explode(at, mine, g = GUNS[4]){
   const dist = me ? at.distanceTo(new V3(G.me.x,G.me.y+1,G.me.z)) : 99;
   Sound.play('boom', clamp(1-dist/45,.15,1)); if (dist < 12) G.me.shake = .35;
   if (!mine) return;
+  if (g.grenade) selfBlast(at, g);
   for (const o of [...G.orbs]) if (o.m.position.distanceTo(at) < g.blast) popOrb(o);
   const hurt = (pos,h) => { const c = new V3(pos.x,pos.y+h*.5,pos.z), d = c.distanceTo(at);
     return d < g.blast && World.sees(at.clone().setY(Math.max(at.y,.3)), c) ? Math.round(g.dmg*(1-d/g.blast*.6)) : 0; };
@@ -319,7 +350,7 @@ function fire(camPos){
   const m = G.me, g = GUNS[m.gun];
   if (m.cool > 0 || m.reload > 0 || m.switching > 0) return;
   if (m.ammo[m.gun] <= 0){ Sound.play('empty'); reload(); return; }
-  if (g.grenade){ m.click = 0; m.holding = true; return; }     // thrown when the button is released
+  if (g.grenade){ m.click = 0; m.holding = true; m.cook = FUSE; return; }   // thrown when the button is released
   m.ammo[m.gun]--; m.cool = g.rate; m.click = 0; m.kick = 1; m.flash = .05;
   const eye = new V3(m.x, m.y+EYE, m.z), look = lookDir(m.yaw, m.pitch);
   // in third person, find what the crosshair points at, then shoot from the body toward it
@@ -407,8 +438,11 @@ function updateMe(dt, input, camPos){
   if (on && (m.click > 0 || (GUNS[m.gun].auto && input.fire))) fire(camPos);
   if (m.holding){
     if (!on || GUNS[m.gun].grenade !== true){ m.holding = false; hideArc(); }
-    else if (input.fire) showArc();
-    else { m.holding = false; hideArc(); throwGrenade(); }
+    else if (input.fire && (m.cook -= dt) > 0) showArc(m.cook);
+    else {
+      m.holding = false; hideArc();
+      if (m.cook > 0) throwGrenade(m.cook); else throwGrenade(.01, true);     // held too long
+    }
   }
   for (const kit of G.pickups.values()) if ((kit.kind === 'grenade' ? m.ammo[5] < MAX_GRENADES : p.hp < 100) && Math.hypot(kit.x-m.x, kit.z-m.z) < .9){ Net.toHost({t:'take', id:kit.id}); break; }
   Object.assign(p, {x:m.x, y:m.y, z:m.z, yaw:m.yaw, pitch:m.pitch, gun:m.gun});
