@@ -16,7 +16,7 @@ const SHOT_SHAPES = {
 const startAmmo = mode => GUNS.map(w => w.grenade && mode === 'pvp' ? 3 : w.mag);
 function newGame(mode, myId){
   return {mode, myId, players:new Map(), enemies:new Map(), pickups:new Map(), rockets:[], grenades:[], orbs:[],
-    wave:0, toSpawn:0, spawnT:0, breakT:3, over:false, winner:'', nextId:1, sendT:0, flowT:0,
+    ...modeState(), wave:0, toSpawn:0, spawnT:0, breakT:3, over:false, winner:'', nextId:1, sendT:0, flowT:0,
     me:{x:0,y:0,z:0, vx:0,vy:0,vz:0, px:0,py:0,pz:0, yaw:0, pitch:0, ground:true, gun:0,
         ammo:startAmmo(mode), reload:0, cool:0, click:0, ads:0, kick:0, climb:0, lastPitch:0, flash:0, switching:0, hurt:0, bob:0, shake:0}};
 }
@@ -28,7 +28,7 @@ function addPlayer(id, prof){
 function removePlayer(id){ const p = G.players.get(id); if (p){ World.scene.remove(p.fig.root); G.players.delete(id); } }
 function addEnemy(id, type, x, z){
   const t = ENEMIES[type];
-  const fig = Models.person(t.skin, t.shirt, t.pants, type === 'brute' ? 'Helmet' : 'None', t.scale);
+  const fig = Models.person(t.skin, t.shirt, t.pants, ({brute:'Helmet', gunlord:'Helmet', king:'Crown', summoner:'Hood'})[type] || 'None', t.scale);
   if (t.ranged) Models.holdGun(fig, 1);
   if (!t.ranged){ fig.arms[0].rotation.x = fig.arms[1].rotation.x = 1.4; }
   World.scene.add(fig.root);
@@ -71,6 +71,7 @@ function applyEvent(m){
   }
   else if (m.t === 'spotted'){ const e = G.enemies.get(m.id); if (e) showMark(e); }
   else if (m.t === 'gotGrenade'){ if (m.id === G.myId){ G.me.ammo[5] = Math.min(MAX_GRENADES, G.me.ammo[5] + GRENADE_DROP); Sound.play('reload'); } }
+  else if (m.t === 'slam') showSlam(m);
   else if (m.t === 'orbGone') removeOrb(m.id);
   else if (m.t === 'swing'){ const e = G.enemies.get(m.id); if (e) e.atk = ATTACK_TIME; }
   else if (m.t === 'claw' && m.id === G.myId) clawMarks();
@@ -106,7 +107,7 @@ function hostReceive(from, m){
     if (!Array.isArray(m.o) || !Array.isArray(m.e)) return;
     // enemies hear gunshots
     const sense = SENSES[settings.level] || SENSES.medium;
-    if (G.mode === 'coop' && Net.isHost()) for (const e of G.enemies.values())
+    if (G.mode !== 'pvp' && Net.isHost()) for (const e of G.enemies.values())
       if (Math.hypot(p.x-e.x, p.z-e.z) < sense.hear) notice(e, p, sense);
     const s = {t:'shot', by:from, g:clamp(num(m.g)|0,0,GUNS.length-1), o:m.o.slice(0,3).map(v=>num(v)), e:m.e.slice(0,10).map(a=>(Array.isArray(a)?a:[]).slice(0,3).map(v=>num(v)))};
     if (from !== G.myId) applyEvent(s);
@@ -115,7 +116,7 @@ function hostReceive(from, m){
   else if (m.t === 'popOrb') Net.emit({t:'orbGone', id:num(m.id)});
   else if (m.t === 'hitE') damageEnemy(m.id, clamp(num(m.d),0,240), from);
   else if (m.t === 'hitP'){ if (G.mode === 'pvp') damagePlayer(m.id, clamp(num(m.d),0,240), from); }
-  else if (m.t === 'self'){ if (G.mode === 'coop') damagePlayer(from, clamp(num(m.d),0,60), null); }
+  else if (m.t === 'self'){ if (G.mode !== 'pvp') damagePlayer(from, clamp(num(m.d),0,60), null); }
   else if (m.t === 'take'){ const kit = p.alive && G.pickups.get(m.id);
     if (kit){ removePickup(m.id); if (kit.kind === 'grenade') Net.emit({t:'gotGrenade', id:from}); else p.hp = Math.min(100, p.hp + (kit.kind === 'small' ? 25 : 35)); }
   }
@@ -125,7 +126,8 @@ function damagePlayer(id, dmg, by){
   if (!p || !p.alive || p.safe > 0 || G.over) return;
   p.hp -= dmg; Net.emit({t:'hurt', id});
   if (p.hp > 0) return;
-  p.hp = 0; p.alive = false; p.deaths++; p.respawn = G.mode === 'pvp' ? 3 : 6;
+  p.hp = 0; p.alive = false; p.deaths++; p.respawn = G.mode === 'pvp' || G.mode === 'time' ? 3 : 6;
+  if (G.mode === 'time') G.combo = 1;
   const killer = by && by !== id ? G.players.get(by) : null;
   if (killer && ++killer.score >= KILLS_TO_WIN){ G.over = true; G.winner = killer.prof.name + ' wins!'; }
   Net.emit({t:'die', x:p.x, y:p.y, z:p.z, name:p.prof.name, by:killer ? killer.prof.name : ''});
@@ -133,7 +135,7 @@ function damagePlayer(id, dmg, by){
   checkTeam();
 }
 function checkTeam(){
-  if (G.mode === 'coop' && !G.over && ![...G.players.values()].some(q => q.alive)){ G.over = true; G.winner = 'Defeated at wave ' + G.wave; }
+  if ((G.mode === 'coop' || G.mode === 'boss') && !G.over && ![...G.players.values()].some(q => q.alive)){ G.over = true; G.winner = G.mode === 'boss' ? 'Defeated by the ' + G.bossName : 'Defeated at wave ' + G.wave; }
 }
 function damageEnemy(id, dmg, by){
   const e = G.enemies.get(id); if (!e) return;
@@ -143,7 +145,7 @@ function damageEnemy(id, dmg, by){
     return;
   }
   const t = ENEMIES[e.type], p = G.players.get(by);
-  if (p) p.score += t.pts;
+  scoreKill(p, t);
   Net.emit({t:'dead', x:e.x, y:e.y+t.h*.6, z:e.z, by});
   const drop = Math.random();
   if (drop < .2) setPickup(G.nextId++, e.x, e.z);
@@ -166,7 +168,7 @@ function restart(){
   for (const id of [...G.enemies.keys()]) removeEnemy(id);
   for (const id of [...G.pickups.keys()]) removePickup(id);
   G.spots = null;
-  Object.assign(G, {wave:0, toSpawn:0, breakT:3, over:false, winner:''});
+  Object.assign(G, modeState(), {wave:0, toSpawn:0, breakT:3, over:false, winner:''});
   for (const p of G.players.values()){ p.score = 0; p.deaths = 0; respawn(p); }
 }
 
@@ -510,8 +512,9 @@ function updateHost(dt){
   }
   if (G.over) return;
   for (const k of [...G.pickups.values()]) if ((k.life -= dt) <= 0) removePickup(k.id);
-  if (G.mode !== 'coop') return;
-  if (G.toSpawn > 0){
+  if (G.mode === 'pvp') return;
+  if (G.mode !== 'coop') updateMode(dt);
+  else if (G.toSpawn > 0){
     if ((G.spawnT -= dt) <= 0 && G.enemies.size < 24){ spawnEnemy(); G.toSpawn--; G.spawnT = Math.max(.35, 1.3-G.wave*.06); }
   } else if (!G.enemies.size && (G.breakT -= dt) <= 0){
     G.wave++; G.breakT = 4; G.toSpawn = Math.round((3 + G.wave*2 + (G.players.size-1)*(1+G.wave)) * level().count);
@@ -565,7 +568,7 @@ function updateHost(dt){
         const ax = e.x-o.x, az = e.z-o.z, d = Math.hypot(ax,az);
         if (d > .01 && d < .9){ mx += ax/d*.6; mz += az/d*.6; }
       }
-      const speed = t.speed*level().speed*(e.state === 'chase' ? 1 : .6)*dt;
+      const speed = t.speed*level().speed*(e.charge > 0 ? 2.6 : 1)*(e.state === 'chase' ? 1 : .6)*dt;
       // jump when the next step is higher than the feet, just like the player
       const ahead = t.r*.8 + .35, grounded = e.y <= World.ground(e.x, e.z, t.r*.8) + .01;
       const rise = World.ground(e.x + dx/len*ahead, e.z + dz/len*ahead, .05) - e.y;

@@ -70,7 +70,7 @@ addEventListener('blur', () => { input.keys = {}; input.fire = input.aim = false
 function startMatch(mapKey, mode, myId){
   clearMatch();
   World.load(mapKey);
-  G = newGame(mode === 'pvp' ? 'pvp' : 'coop', myId);
+  G = newGame(MODES[mode] ? mode : 'coop', myId);
   const me = addPlayer(myId, profile);
   if (Net.isHost()) respawn(me);
   vmKey = ''; UI.busy(false); UI.say('');
@@ -80,7 +80,7 @@ function startMatch(mapKey, mode, myId){
 }
 function leaveMatch(reason){
   input.active = false;
-  Net.close(); clearMatch();
+  Net.close(); clearMatch(); updateBossBar();
   if (document.pointerLockElement) document.exitPointerLock();
   $('over').classList.add('hidden');
   $('pause').classList.add('hidden'); $('hud').classList.add('hidden'); $('menu').classList.remove('hidden');
@@ -89,8 +89,7 @@ function leaveMatch(reason){
 }
 $('solo').onclick = () => {
   Sound.init(); Net.close();
-  if (settings.mode === 'pvp'){ UI.say('Deathmatch needs friends: create a room, or pick Co-op for solo.'); return; }
-  startMatch(settings.map, 'coop', 'me');
+  startMatch(settings.map, settings.mode === 'pvp' ? 'coop' : settings.mode, 'me');
 };
 $('host').onclick = () => { Sound.init(); if (!window.Peer) return UI.say('Online play could not load.'); UI.say('Creating room...'); UI.busy(true); Net.host(settings.map, settings.mode); };
 $('join').onclick = () => {

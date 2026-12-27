@@ -11,7 +11,7 @@ const Net = (() => {
 
   function snapshot(known){          // known: players whose looks this friend already has
     const r = v => +v.toFixed(2);
-    return {t:'snap', w:G.wave, o:G.over, wn:G.winner,
+    return {t:'snap', md:modeData(), w:G.wave, o:G.over, wn:G.winner,
       p:[...G.players.values()].map(p => ({i:p.id, f:known.has(p.id) ? undefined : p.prof, x:r(p.x), y:r(p.y), z:r(p.z), a:r(p.yaw), b:r(p.pitch), g:p.gun, hp:Math.ceil(p.hp), al:p.alive, s:p.score, d:p.deaths, r:r(p.respawn)})),
       e:[...G.enemies.values()].map(e => [e.id, e.type, r(e.x), r(e.z), r(e.yaw), Math.ceil(e.hp), e.max, r(e.y)]),
       k:[...G.pickups.values()].map(k => [k.id, r(k.x), r(k.z), k.kind])};
@@ -26,7 +26,7 @@ const Net = (() => {
   }
   function applySnapshot(n){
     G.seen = n.q; G.heard = performance.now();
-    G.wave = n.w; G.over = n.o; G.winner = n.wn;
+    Object.assign(G, n.md); G.wave = n.w; G.over = n.o; G.winner = n.wn;
     const seen = new Set();
     for (const d of n.p){
       seen.add(d.i);

@@ -88,7 +88,7 @@ const UI = (() => {
   function setup(rebuildPreview, applyQuality){
     wardrobe(rebuildPreview);
     choices('maps', Object.keys(MAPS).map(k => ({value:k, label:MAPS[k].name})), () => settings, 'map', false, () => showMap(settings.map));
-    choices('modes', [{value:'coop',label:'Co-op waves'},{value:'pvp',label:'Deathmatch (online)'}], () => settings, 'mode');
+    choices('modes', Object.keys(MODES).map(k => ({value:k, label:MODES[k]})), () => settings, 'mode');
     choices('level', Object.keys(LEVELS).map(k => ({value:k, label:LEVELS[k].name})), () => settings, 'level');
     choices('quality', [{value:'fast',label:'Smooth'},{value:'sharp',label:'Sharp'}], () => settings, 'quality', false, applyQuality);
     // switch between the home options and their screens
@@ -97,6 +97,9 @@ const UI = (() => {
       for (const el of document.querySelectorAll('[data-view]')) el.classList.toggle('hidden', !el.dataset.view.split(' ').includes(to));
       $('back').classList.toggle('hidden', to === 'home');
       say(''); $('side').scrollTop = 0;
+      // Deathmatch needs other players, so it is only offered with friends
+      if (to === 'setup' && settings.mode === 'pvp') $('modes').firstElementChild.click();
+      $('modes').lastElementChild.classList.toggle('hidden', to === 'setup');
       menuView(to);
     };
     $('name').value = profile.name;
@@ -121,7 +124,7 @@ const UI = (() => {
       else { mini.fillStyle = '#4dff7c'; mini.fillRect(x-5,z-1.5,10,3); mini.fillRect(x-1.5,z-5,3,10); }
     }
     for (const e of G.enemies.values()) dot(e.x,e.z,'#ff4d4d',e.type === 'brute' ? 5 : 3);
-    for (const p of G.players.values()) if (p.alive && p.id !== G.myId && G.mode === 'coop') dot(p.x,p.z,'#4db8ff',3.5);
+    for (const p of G.players.values()) if (p.alive && p.id !== G.myId && G.mode !== 'pvp') dot(p.x,p.z,'#4db8ff',3.5);
     // you: a pulsing ring, a cone showing where you look, and a bright green arrow
     const m = G.me, pulse = (performance.now()/900) % 1;
     mini.save(); mini.translate(to(m.x),to(m.z)); mini.rotate(-m.yaw);
@@ -144,10 +147,8 @@ const UI = (() => {
         input.active = false; input.keys = {}; input.fire = input.aim = false;
         $('pause').classList.add('hidden');
         if (document.pointerLockElement) document.exitPointerLock();
-        const coop = G.mode === 'coop', waves = Math.max(0, G.wave - 1);
-        $('oTitle').textContent = coop ? 'GAME OVER' : G.winner;
-        $('oWaves').textContent = coop ? 'Waves survived: ' + waves + ' (fell on wave ' + G.wave + ')' : '';
-        $('oScore').textContent = 'Your total score: ' + me.score;
+        const [title, first, second] = modeResult(me);
+        $('oTitle').textContent = title; $('oWaves').textContent = first; $('oScore').textContent = second;
         $('oNote').textContent = Net.isHost() ? '' : 'Waiting for the host to play again.';
         $('oAgain').classList.toggle('hidden', !Net.isHost());
       } else setPaused(false);
@@ -170,8 +171,8 @@ const UI = (() => {
     $('gunName').textContent = g.name;
     $('ammoText').textContent = m.reload > 0 ? 'RELOADING' : g.grenade ? '\u00d7 ' + m.ammo[m.gun] : m.ammo[m.gun] + ' / ' + g.mag;
     $('slots').replaceChildren(...GUNS.map((x,i) => Object.assign(document.createElement(i === m.gun ? 'b' : 'span'), {textContent:' ' + (i+1) + ' ' + x.name + ' '})));
-    $('title').textContent = G.mode === 'coop' ? 'WAVE ' + G.wave : 'FIRST TO ' + KILLS_TO_WIN + ' KILLS';
-    $('room').textContent = (Net.online ? 'Room ' + Net.code + ' · ' + G.players.size + ' player(s) · ' : '') + (G.mode === 'coop' ? G.enemies.size + G.toSpawn*(Net.isHost()?1:0) + ' enemies' : '');
+    $('title').textContent = modeTitle(); updateBossBar();
+    $('room').textContent = (Net.online ? 'Room ' + Net.code + ' · ' + G.players.size + ' player(s) · ' : '') + modeInfo();
     $('board').replaceChildren(...[...G.players.values()].sort((a,b) => b.score-a.score).map(p =>
       Object.assign(document.createElement('div'), {textContent:p.prof.name + '  ' + p.score, className:p.id === G.myId ? 'me' : ''})));
     $('center').textContent = G.over ? ''
