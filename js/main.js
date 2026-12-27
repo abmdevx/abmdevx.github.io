@@ -242,7 +242,20 @@ function menuView(screen){
   $('mapName').classList.toggle('hidden', !choosingMap());
   if (choosingMap()) showMap(settings.map);
 }
+/* Prepare the other maps one at a time while the menu is open, so the page does not wait for all of them. */
+const toPrepare = Object.keys(MAPS);
+let prepareAt = performance.now() + 1800;     // after the fade has finished
+function prepareNextMap(now){
+  if (!toPrepare.length || now < prepareAt) return;
+  prepareAt = now + 250;
+  const shown = World.key;
+  World.load(toPrepare.shift());
+  camera.position.set(0, 60, 1); camera.lookAt(0,0,0);
+  renderer.render(World.scene, camera);      // drawn over in this same frame, so it is never seen
+  World.load(shown);
+}
 function drawMenu(dt, now){
+  prepareNextMap(now);
   if (!choosingMap() && (menuT += dt) > 7){
     const keys = Object.keys(MAPS);
     menuT = 0; showMap(keys[(keys.indexOf(World.key) + 1) % keys.length]);
@@ -283,8 +296,10 @@ try {
 
 UI.setup(rebuildPreview, resize);
 rebuildPreview(); resize();
-// draw every map once now, so switching between them later is instant
-camera.position.set(0, 60, 1); camera.lookAt(0,0,0);
-for (const key of Object.keys(MAPS)){ World.load(key); renderer.render(World.scene, camera); }
 World.load(settings.map);
 requestAnimationFrame(frame);
+// the menu has been drawn: fade the loading screen into it (shown briefly, so it never just flashes)
+requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+  $('loading').classList.add('done');
+  setTimeout(() => $('loading').remove(), 700);
+}, Math.max(0, 900 - performance.now()))));
