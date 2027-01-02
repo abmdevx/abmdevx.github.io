@@ -131,6 +131,11 @@ const Models = (() => {
       for (const x of [-.08,.08]) box(head,.11,.08,.02, x,.03,-.19, look.face === 'Shades' ? 0x050505 : 0x9fdcff);
       box(head,.36,.02,.02, 0,.07,-.19, 0x222222);
     }
+    if (look.flag) for (const z of [-.215,.215]){      // flag badge on chest and back
+      box(body,.26,.17,.012, .1,1.34,z*(look.vest ? 1.12 : 1), 0x01411c);
+      box(body,.07,.17,.014, (z < 0 ? .2 : 0),1.34,z*(look.vest ? 1.13 : 1.01), 0xffffff);
+      box(body,.06,.06,.016, .1,1.35,z*(look.vest ? 1.14 : 1.02), 0xffffff);
+    }
     if (look.vest){ box(body,.6,.4,.36, 0,1.16,0, gear); for (const x of [-.16,0,.16]) box(body,.11,.12,.04, x,1.04,-.19, 0x17171b); }
     if (look.pack){ box(body,.4,.46,.18, 0,1.18,.26, gear); box(body,.28,.18,.06, 0,1.06,.37, 0x17171b); }
     const arms = [-.37,.37].map(x => { const a = group(body,x,1.38,0); box(a,.17,.34,.2, 0,-.13,0, shirt); box(a,.14,.34,.16, 0,-.46,0, skin); if (look.gloves) box(a,.16,.13,.18, 0,-.59,0, hands); return a; });
@@ -139,7 +144,7 @@ const Models = (() => {
   function fromProfile(p){
     const n = hex => parseInt(hex.slice(1),16);
     return person(SKINS[p.skin], n(p.shirt), n(p.pants), HATS[p.hat], 1, {hatC:n(p.hatC), hairC:n(p.hairC), shoes:n(p.shoes), gear:n(p.gear),
-      hair:HAIRS[p.hair], face:FACES[p.face], vest:p.vest, pack:p.pack, gloves:p.gloves});
+      flag:true, hair:HAIRS[p.hair], face:FACES[p.face], vest:p.vest, pack:p.pack, gloves:p.gloves});
   }
   function holdGun(f, index){
     if (f.gunIndex === index) return;

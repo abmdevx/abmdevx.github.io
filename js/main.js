@@ -261,8 +261,8 @@ function drawMenu(dt, now){
     menuT = 0; showMap(keys[(keys.indexOf(World.key) + 1) % keys.length]);
   }
   if (camera.fov !== 75){ camera.fov = 75; camera.updateProjectionMatrix(); }
-  camera.position.set(Math.sin(now/9000)*16, 13, Math.cos(now/9000)*16);
-  camera.lookAt(0,0,0);
+  camera.position.set(Math.sin(now/9000)*22, 13, Math.cos(now/9000)*22);
+  camera.lookAt(0,7,0);
   World.animate(now/1000);
   renderer.clear(); renderer.render(World.scene, camera);
   // keep the character picture sharp at any window size

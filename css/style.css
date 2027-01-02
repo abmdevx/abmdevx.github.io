@@ -98,3 +98,9 @@ button.red{background:#d63d22;border-color:#ff6a4d}
 #wardrobe .tabs{margin-top:12px;border-bottom:1px solid #33384f;padding-bottom:8px}
 #wardrobe .sw.on{outline:2px solid #fff;outline-offset:1px}
 #wardrobe .picker{width:38px;height:30px;padding:0;border:0;background:none;cursor:pointer}
+
+/* Pakistan green and white */
+h1 span,#side h1 span{color:#2fbf6b}
+button.big.red{background:#01733a;border-color:#2fbf6b}
+button.on,#wardrobe button.on,#side .grid button.on{background:#01411c;border-color:#2fbf6b}
+#side{border-top:6px solid #01411c;border-right:6px solid #fff}

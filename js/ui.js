@@ -2,7 +2,7 @@
 /* Menu, character preview and the on-screen information. */
 const $ = id => document.getElementById(id);
 const DEFAULT_LOOK = {name:'Player', skin:3, hat:2, hair:1, face:0, vest:0, pack:0, gloves:0,
-  hatC:'#4d5b3a', hairC:'#3b2417', shirt:'#2e6fd8', pants:'#1d2f4f', shoes:'#1a1a1e', gear:'#2c2f36'};
+  hatC:'#4d5b3a', hairC:'#3b2417', shirt:'#01411c', pants:'#dfe3ea', shoes:'#1a1a1e', gear:'#2c2f36'};
 let profile = {...DEFAULT_LOOK};
 let settings = {map:'dungeon', mode:'coop', level:'medium', quality:'fast', sens:1};
 function store(){ try { localStorage.setItem('dungeonStrike', JSON.stringify({profile,settings})); } catch(e) {} }
@@ -38,8 +38,9 @@ const UI = (() => {
   }
   const colors = list => list.map((c,i) => ({value:i, label:'#' + c.toString(16).padStart(6,'0')}));
   /* The character editor: four tabs, outfit presets, swatches and a colour picker. */
-  const SWATCHES = ['#c0392b','#e67e22','#d9a21b','#1f8a5f','#2e6fd8','#1d2f4f','#7d4bc4','#dfe3ea','#5c4b3a','#3b5234','#23252e'];
+  const SWATCHES = ['#01411c','#01733a','#c0392b','#e67e22','#d9a21b','#1f8a5f','#2e6fd8','#1d2f4f','#7d4bc4','#dfe3ea','#5c4b3a','#3b5234','#23252e'];
   const PRESETS = {
+    Pakistan:{hat:1, hatC:'#01411c', shirt:'#01411c', pants:'#dfe3ea', shoes:'#1a1a1e', gear:'#01733a', vest:0, pack:0, gloves:0, face:0, hair:1},
     Soldier:{hat:2, hatC:'#4d5b3a', shirt:'#3b5234', pants:'#5c4b3a', shoes:'#2b2118', gear:'#2f3b24', vest:1, pack:1, gloves:1, face:0, hair:1},
     Ninja:{hat:5, hatC:'#15151a', shirt:'#1b1b22', pants:'#15151a', shoes:'#0d0d10', gear:'#8c1c24', vest:1, pack:0, gloves:1, face:0, hair:0},
     Ranger:{hat:9, hatC:'#b5522b', shirt:'#c9a66b', pants:'#7a5c3a', shoes:'#4a3220', gear:'#6b4a2c', vest:0, pack:1, gloves:0, face:4, hair:3},
